@@ -9,7 +9,7 @@ import { Geolocation } from '@capacitor/geolocation'
 import { Capacitor } from '@capacitor/core'
 import useCart, { useCartTempsPrep } from '@/hooks/useCart'
 import { useAuth } from '@/hooks/useAuth'
-import { createOrder, uploadPaymentProof } from '@/services/orderService'
+import { createOrder, uploadPaymentProof, getFraisZandoDelivery } from '@/services/orderService'
 import { validatePromoCode } from '@/services/promotionService'
 import { getAdresses } from '@/services/adresseService'
 import { formatCurrency } from '@/utils/formatCurrency'
@@ -261,8 +261,12 @@ export default function Checkout() {
   const [position,       setPosition]       = useState(null) // { latitude, longitude }
   const [chargementGPS,  setChargementGPS]  = useState(false)
   const [restaurant,     setRestaurant]     = useState(null)
+  // Prix réel de la course quand le restaurant est livré par Zando Delivery (selon la distance) :
+  // null = forfait habituel ; { frais } ; { indisponible } ; 'calcul' pendant la demande.
+  const [fraisZando,     setFraisZando]     = useState(null)
 
   const type         = watch('type')
+  const quartier     = watch('quartier')
   const modePaiement = watch('modePaiement')
   const operateur    = watch('operateur')
 
@@ -279,6 +283,26 @@ export default function Checkout() {
     getRestaurantById(restaurantId).then(({ data }) => setRestaurant(data))
   }, [restaurantId])
 
+  // Restaurant livré par Zando Delivery : le prix de la livraison dépend de la distance. On le
+  // demande dès que l'adresse est connue (position GPS ou quartier) ; sinon le forfait s'applique.
+  useEffect(() => {
+    if (type !== 'livraison' || !restaurantId || (!position && !quartier)) {
+      setFraisZando(null)
+      return
+    }
+    let annule = false
+    setFraisZando('calcul')
+    const minuteur = setTimeout(() => {
+      getFraisZandoDelivery(restaurantId, { position, quartier }).then(res => {
+        if (!annule) setFraisZando(res)
+      })
+    }, 400)
+    return () => {
+      annule = true
+      clearTimeout(minuteur)
+    }
+  }, [restaurantId, type, quartier, position])
+
   // Retombe sur "espèces" si Mobile Money n'est pas configuré par ce restaurant
   useEffect(() => {
     if (restaurant && !mobileMoneyDisponible && modePaiement === 'mobile_money') {
@@ -288,7 +312,10 @@ export default function Checkout() {
 
   const sousTotal         = items.reduce((s, i) => s + i.prix * i.quantite, 0)
   const livraisonGratuite = promoApplied?.promo?._source === 'platform' && promoApplied?.promo?.type === 'livraison_gratuite'
-  const fraisLivraison    = type === 'retrait' ? 0 : (livraisonGratuite ? 0 : TARIFS.FRAIS_LIVRAISON_BASE)
+  const calculFraisEnCours    = fraisZando === 'calcul'
+  const livraisonIndisponible = type === 'livraison' && fraisZando?.indisponible === true
+  const fraisDeBase           = typeof fraisZando?.frais === 'number' ? fraisZando.frais : TARIFS.FRAIS_LIVRAISON_BASE
+  const fraisLivraison    = type === 'retrait' ? 0 : (livraisonGratuite ? 0 : fraisDeBase)
   const remise            = promoApplied?.remise ?? 0
 
   // Remise fidélité (Or = 5%, Platine = 10%)
@@ -439,6 +466,15 @@ export default function Checkout() {
     if (!user) {
       toast.error('Vous devez être connecté pour commander')
       navigate('/login')
+      return
+    }
+
+    if (donnees.type === 'livraison' && calculFraisEnCours) {
+      toast.error('Calcul des frais de livraison en cours, réessayez dans un instant')
+      return
+    }
+    if (donnees.type === 'livraison' && livraisonIndisponible) {
+      toast.error(fraisZando.raison)
       return
     }
 
@@ -780,9 +816,19 @@ export default function Checkout() {
             <span className={`tabular-nums ${livraisonGratuite ? 'line-through' : ''}`}>
               {type === 'retrait' ? 'Gratuit' : livraisonGratuite ? (
                 <span className="text-green-600 font-semibold no-underline not-italic">Offerts 🎉</span>
-              ) : formatCurrency(fraisLivraison)}
+              ) : calculFraisEnCours ? 'Calcul…' : formatCurrency(fraisLivraison)}
             </span>
           </div>
+          {type === 'livraison' && typeof fraisZando?.frais === 'number' && !livraisonGratuite && (
+            <p className="text-xs text-gray-400">
+              Calculés selon la distance{fraisZando.distanceKm ? ` (${String(fraisZando.distanceKm).replace('.', ',')} km)` : ''}.
+            </p>
+          )}
+          {livraisonIndisponible && (
+            <p className="text-sm text-red-600 font-medium">
+              {fraisZando.raison} Choisissez le retrait sur place ou une autre adresse.
+            </p>
+          )}
           {soldeUtilise > 0 && (
             <div className="flex justify-between text-sm text-green-600 font-medium">
               <span className="flex items-center gap-1">
@@ -825,7 +871,7 @@ export default function Checkout() {
         {/* ── Bouton de confirmation ───────────────────── */}
         <button
           type="submit"
-          disabled={envoi}
+          disabled={envoi || (type === 'livraison' && (calculFraisEnCours || livraisonIndisponible))}
           className="w-full bg-brand-500 text-white font-bold py-4 rounded-xl text-base
                      hover:bg-brand-600 disabled:opacity-60 active:scale-[0.98]
                      transition-all shadow-lg flex items-center justify-center gap-2"

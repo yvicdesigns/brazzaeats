@@ -1,0 +1,44 @@
+// Règle d'argent entre Zandofood et Zando Delivery (décision du porteur du projet, 1er décembre
+// 2026) : la livraison est comprise dans ce que le client paie. Le livreur Zando n'encaisse donc
+// JAMAIS plus que le total affiché au client par Zandofood ; si la commande est déjà payée
+// (Mobile Money), il n'encaisse rien.
+//
+// Zando Delivery fait encaisser par son livreur « marchandise + course ». On lui déclare donc
+// comme marchandise le total de la commande MOINS sa course : la somme des deux redonne
+// exactement le total que le client a vu, quel que soit le montant des frais affiché par
+// l'app (forfait des anciennes versions ou prix réel à la distance).
+//
+// Fichier sans dépendance : il est aussi testé par Vitest (src/utils/zandoDeliveryMontants.test.js).
+
+export interface MontantsZandoDelivery {
+  /** Marchandise à déclarer à Zando Delivery (champ cod.goodsAmountMinor), ou null : rien à encaisser. */
+  marchandise: number | null
+  /** Ce que le livreur demandera au client à la porte, en FCFA. */
+  aEncaisser: number
+  /** Explication à montrer au restaurant quand le cas sort de l'ordinaire, sinon null. */
+  note: string | null
+}
+
+export function montantsZandoDelivery(p: {
+  /** orders.montant_total : ce que le client doit, livraison comprise (FCFA, entier). */
+  montantTotal: number
+  /** Prix de la course donné par le devis Zando Delivery (FCFA, entier). */
+  course: number
+  /** Vrai si le client paie en espèces à la livraison ; faux s'il a déjà payé. */
+  paiementEspeces: boolean
+}): MontantsZandoDelivery {
+  if (!p.paiementEspeces) return { marchandise: null, aEncaisser: 0, note: null }
+  const total = Math.max(0, Math.round(p.montantTotal))
+  const course = Math.max(0, Math.round(p.course))
+  if (total === 0) return { marchandise: null, aEncaisser: 0, note: null }
+  const marchandise = total - course
+  if (marchandise >= 1) return { marchandise, aEncaisser: total, note: null }
+  // Total inférieur ou égal à la course (très petite commande) : Zando Delivery ne sait pas
+  // encaisser moins que sa course. Plutôt que de faire payer trop au client, rien n'est encaissé
+  // par le livreur, et le restaurant est prévenu.
+  return {
+    marchandise: null,
+    aEncaisser: 0,
+    note: `Total de la commande (${total} F) inférieur ou égal à la course Zando Delivery (${course} F) : le livreur n'encaisse rien, à régler directement avec le client.`,
+  }
+}

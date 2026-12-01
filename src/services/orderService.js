@@ -27,6 +27,32 @@ export async function uploadPaymentProof(file, clientId) {
 }
 
 /**
+ * Prix réel de la livraison pour un restaurant livré par Zando Delivery : il dépend de la distance
+ * entre le restaurant et le client. Renvoie `null` quand le forfait habituel s'applique (restaurant
+ * livré autrement, prix momentanément indisponible, adresse incomplète) — l'app garde alors le forfait.
+ *
+ * @returns {Promise<null | { frais: number, distanceKm: number|null } | { indisponible: true, raison: string }>}
+ */
+export async function getFraisZandoDelivery(restaurantId, { position = null, quartier = null } = {}) {
+  if (!restaurantId || (!position && !quartier)) return null
+  try {
+    const { data, error } = await supabase.functions.invoke('zando-delivery-quote', {
+      body: {
+        restaurant_id: restaurantId,
+        ...(position ? { latitude: position.latitude, longitude: position.longitude } : {}),
+        ...(quartier ? { quartier } : {}),
+      },
+    })
+    if (error || data?.mode !== 'zando_delivery') return null
+    if (data.indisponible) return { indisponible: true, raison: data.raison ?? 'Livraison indisponible à cette adresse.' }
+    if (typeof data.frais !== 'number') return null
+    return { frais: data.frais, distanceKm: data.distanceKm ?? null }
+  } catch {
+    return null
+  }
+}
+
+/**
  * Crée une commande complète avec ses lignes.
  * Effectue deux insertions séquentielles (orders → order_items).
  * En cas d'échec de la 2ème, la commande est supprimée (rollback manuel).

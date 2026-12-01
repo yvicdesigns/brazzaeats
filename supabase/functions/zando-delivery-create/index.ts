@@ -8,6 +8,8 @@
 // dans orders.zando_delivery_erreur pour être visible côté restaurant — plus d'échec muet.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { positionClient } from '../_shared/zando-delivery-position.ts'
+import { montantsZandoDelivery } from '../_shared/zando-delivery-montants.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -27,28 +29,6 @@ const CORS = {
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } })
-}
-
-// Centre de chaque quartier (copie de QUARTIER_CENTRES, src/utils/constants.js) : utilisé
-// quand le client n'a pas partagé sa position GPS. Le livreur appelle le client pour la fin.
-const QUARTIER_CENTRES: Record<string, { lat: number; lng: number }> = {
-  'Makélékélé':         { lat: -4.2915008, lng: 15.2338680 },
-  'Bacongo':            { lat: -4.2935218, lng: 15.2620062 },
-  'Nganga-Lingolo':     { lat: -4.2712506, lng: 15.1435350 },
-  'Moungali':           { lat: -4.2433802, lng: 15.2669867 },
-  'Ouenzé':             { lat: -4.2436991, lng: 15.2840585 },
-  'Poto-Poto':          { lat: -4.2726398, lng: 15.2775717 },
-  'Chaminade':          { lat: -4.2687523, lng: 15.2712415 },
-  'Plateau des 15 ans': { lat: -4.2594572, lng: 15.2627400 },
-  'Talangaï':           { lat: -4.2223134, lng: 15.2953989 },
-  'Mikalou':            { lat: -4.2039400, lng: 15.2682363 },
-  'Mfilou':             { lat: -4.2177160, lng: 15.2188006 },
-  'Nkombo':             { lat: -4.1918608, lng: 15.2467040 },
-  'Djiri':              { lat: -4.1604818, lng: 15.2742446 },
-  'Madibou':            { lat: -4.3120598, lng: 15.1837685 },
-  'Centre-ville':       { lat: -4.2749795, lng: 15.2648018 },
-  'La Glacière':        { lat: -4.2927714, lng: 15.2696026 },
-  'Bifouiti':           { lat: -4.3011866, lng: 15.2284879 },
 }
 
 // Rôle du jeton déjà vérifié par la passerelle (verify_jwt) : service_role = trigger interne
@@ -114,14 +94,11 @@ Deno.serve(async (req) => {
     // Position du client : GPS s'il a utilisé « Ma position » au checkout, sinon le centre
     // de son quartier (le livreur l'appellera pour les derniers mètres).
     const adresse = order.adresse_livraison ?? {}
-    const gpsClient = typeof adresse.latitude === 'number' && typeof adresse.longitude === 'number'
-    const centreQuartier = QUARTIER_CENTRES[adresse.quartier as string]
-    if (!gpsClient && !centreQuartier) {
+    const dropoff = positionClient(adresse)
+    if (!dropoff) {
       return await echec('Adresse du client introuvable (ni position GPS, ni quartier reconnu)')
     }
-    const dropoff = gpsClient
-      ? { latitude: adresse.latitude, longitude: adresse.longitude }
-      : { latitude: centreQuartier.lat, longitude: centreQuartier.lng }
+    const gpsClient = dropoff.gps
     const texteAdresse = [
       adresse.rue, adresse.quartier, adresse.indication,
       gpsClient ? null : 'Position approximative (centre du quartier) — appeler le client',
@@ -161,6 +138,13 @@ Deno.serve(async (req) => {
     })
     if (!quoteRes.ok) return await echec(`Zando Delivery a refusé le devis (erreur ${quoteRes.status})`, 502)
     const quote = await quoteRes.json()
+    const course = Number(quote?.total?.amount)
+    if (!Number.isFinite(course)) return await echec('Zando Delivery n\'a pas donné le prix de la course', 502)
+    const especes = order.mode_paiement === 'cash'
+    if (especes && !ZANDO_DELIVERY_MERCHANT_ID) {
+      return await echec('ZANDO_DELIVERY_MERCHANT_ID non configuré : encaissement à la livraison impossible', 500)
+    }
+    const montants = montantsZandoDelivery({ montantTotal: order.montant_total ?? 0, course, paiementEspeces: especes })
 
     const deliveryRes = await fetch(`${ZANDO_DELIVERY_URL}/v1/deliveries`, {
       method: 'POST',
@@ -184,12 +168,13 @@ Deno.serve(async (req) => {
           contactName: client?.nom ?? 'Client Zandofood',
           contactPhone: client?.telephone ?? '+242000000000',
         },
-        // L'encaissement à la livraison n'a de sens que si le client paie en espèces, et
-        // nécessite l'id du marchand Zandofood côté Zando Delivery (distinct de la clé d'API).
-        // goodsAmountMinor : le XAF n'a pas de sous-unité (packages/domain/src/money.ts côté
-        // Zando Delivery), c'est directement le montant en FCFA — pas de ×100.
-        ...(order.mode_paiement === 'cash' && ZANDO_DELIVERY_MERCHANT_ID
-          ? { cod: { merchantId: ZANDO_DELIVERY_MERCHANT_ID, goodsAmountMinor: order.montant_total } }
+        // Encaissement à la livraison : seulement si le client paie en espèces. Le livreur Zando
+        // encaisse « marchandise + course » ; on déclare donc comme marchandise le total de la
+        // commande moins la course, pour que le client paie exactement le total affiché par
+        // Zandofood — jamais la livraison deux fois (voir _shared/zando-delivery-montants.ts).
+        // Montants en FCFA entiers, pas de ×100 (le XAF n'a pas de sous-unité).
+        ...(montants.marchandise !== null
+          ? { cod: { merchantId: ZANDO_DELIVERY_MERCHANT_ID, goodsAmountMinor: montants.marchandise } }
           : {}),
       }),
     })
@@ -199,7 +184,8 @@ Deno.serve(async (req) => {
     // Zando Delivery ne génère le lien de suivi public qu'une fois un livreur affecté (pas à la
     // création) — zando_delivery_tracking_url sera renseigné plus tard par le webhook, quand
     // Zando Delivery l'exposera dans son payload (à faire côté Zando Delivery).
-    await supabase.from('orders').update({ zando_delivery_ref: delivery.ref, zando_delivery_erreur: null }).eq('id', order.id)
+    // La note éventuelle (cas inhabituel d'encaissement) est montrée au restaurant sur la commande.
+    await supabase.from('orders').update({ zando_delivery_ref: delivery.ref, zando_delivery_erreur: montants.note }).eq('id', order.id)
 
     return json({ data: delivery })
   } catch (err) {
