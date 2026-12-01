@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, mode_paiement, zando_delivery_ref')
+      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, mode_paiement, frais_livraison_au_livreur, zando_delivery_ref')
       .eq('id', order_id)
       .single()
     if (orderErr || !order) return json({ error: 'Commande introuvable' }, 404)
@@ -144,7 +144,12 @@ Deno.serve(async (req) => {
     if (especes && !ZANDO_DELIVERY_MERCHANT_ID) {
       return await echec('ZANDO_DELIVERY_MERCHANT_ID non configuré : encaissement à la livraison impossible', 500)
     }
-    const montants = montantsZandoDelivery({ montantTotal: order.montant_total ?? 0, course, paiementEspeces: especes })
+    const montants = montantsZandoDelivery({
+      montantTotal: order.montant_total ?? 0,
+      course,
+      paiementEspeces: especes,
+      courseAnnonceeAuLivreur: order.frais_livraison_au_livreur,
+    })
 
     const deliveryRes = await fetch(`${ZANDO_DELIVERY_URL}/v1/deliveries`, {
       method: 'POST',
@@ -176,6 +181,9 @@ Deno.serve(async (req) => {
         ...(montants.marchandise !== null
           ? { cod: { merchantId: ZANDO_DELIVERY_MERCHANT_ID, goodsAmountMinor: montants.marchandise } }
           : {}),
+        // Commande payée par Mobile Money : le repas est allé au restaurant, le client remet la
+        // course en espèces au livreur Zando (annoncé au client avant la commande).
+        ...(montants.encaisserCourse ? { collectFeeAtDelivery: true } : {}),
       }),
     })
     if (!deliveryRes.ok) return await echec(`Zando Delivery a refusé la livraison (erreur ${deliveryRes.status})`, 502)

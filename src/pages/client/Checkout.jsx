@@ -115,7 +115,7 @@ const schema = z
 // ══════════════════════════════════════════════════════════
 // Modal paiement Mobile Money — transfert manuel vers le restaurant
 // ══════════════════════════════════════════════════════════
-function ModalMobileMoney({ operateur, montant, numeroResto, restaurantNom, clientId, onSuccess, onClose }) {
+function ModalMobileMoney({ operateur, montant, courseAuLivreur = 0, numeroResto, restaurantNom, clientId, onSuccess, onClose }) {
   const isMTN  = operateur === 'MTN'
   const couleur = isMTN ? 'bg-yellow-400' : 'bg-red-500'
   const nomOp   = isMTN ? 'MTN Mobile Money' : 'Airtel Money'
@@ -158,6 +158,11 @@ function ModalMobileMoney({ operateur, montant, numeroResto, restaurantNom, clie
             <p className="text-4xl font-black text-gray-900 tabular-nums">
               {formatCurrency(montant)}
             </p>
+            {courseAuLivreur > 0 && (
+              <p className="mt-2 text-sm font-semibold text-amber-800 bg-amber-50 rounded-xl px-3 py-2">
+                💵 La livraison ({formatCurrency(courseAuLivreur)}) se paie en espèces au livreur, à la réception.
+              </p>
+            )}
           </div>
 
           <div className="bg-gray-50 rounded-xl p-4 text-center">
@@ -331,6 +336,14 @@ export default function Checkout() {
   const soldeUtilise    = utiliserSolde ? Math.min(soldeDisponible, totalAvantSolde) : 0
   const total           = Math.max(0, totalAvantSolde - soldeUtilise)
 
+  // Livraison par Zando Delivery payée par Mobile Money : le client envoie le repas au restaurant
+  // et remet la course en espèces au livreur (le restaurant ne garde jamais l'argent du livreur).
+  const courseAuLivreur = (
+    type === 'livraison' && modePaiement === 'mobile_money' &&
+    typeof fraisZando?.frais === 'number' && fraisLivraison > 0 && total > fraisLivraison
+  ) ? fraisLivraison : 0
+  const montantMobileMoney = total - courseAuLivreur
+
   async function appliquerCode() {
     const code = codeInput.trim().toUpperCase()
     if (!code) return
@@ -503,6 +516,7 @@ export default function Checkout() {
       adresseLivraison,
       notes:            donnees.notes?.trim() || null,
       fraisLivraison,
+      fraisLivraisonAuLivreur: courseAuLivreur,
       remise:           remise + remiseFidelite,
       soldeUtilise,
       livraisonGratuite,
@@ -857,6 +871,20 @@ export default function Checkout() {
             <span>Total</span>
             <span className="tabular-nums">{formatCurrency(total)}</span>
           </div>
+          {courseAuLivreur > 0 && (
+            <div className="bg-amber-50 rounded-xl px-3 py-2.5 text-sm text-amber-900 space-y-1">
+              <p className="font-semibold">💡 Paiement en deux parties</p>
+              <div className="flex justify-between">
+                <span>📱 Par Mobile Money, au restaurant</span>
+                <span className="tabular-nums font-semibold">{formatCurrency(montantMobileMoney)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>💵 En espèces, au livreur</span>
+                <span className="tabular-nums font-semibold">{formatCurrency(courseAuLivreur)}</span>
+              </div>
+              <p className="text-xs">Préparez l'appoint pour le livreur.</p>
+            </div>
+          )}
           {/* Estimation de livraison */}
           <div className="border-t border-gray-100 pt-2 flex items-center gap-1.5 text-xs text-gray-500">
             <span>⏱</span>
@@ -885,7 +913,8 @@ export default function Checkout() {
       {modalMM && paramsCommande && (
         <ModalMobileMoney
           operateur={operateur}
-          montant={total}
+          montant={montantMobileMoney}
+          courseAuLivreur={courseAuLivreur}
           numeroResto={numerosOperateur[operateur]}
           restaurantNom={restaurant?.nom ?? 'ce restaurant'}
           clientId={user?.id}

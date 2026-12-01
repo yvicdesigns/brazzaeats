@@ -252,7 +252,11 @@ function ModalCommande({ commande, onClose, onStatusChange, livraisonExterne }) 
               <span className="tabular-nums">{formatCurrency(totalPlats(commande))}</span>
             </div>
             {fraisLivraison > 0 && (
-              <p className="text-[13px] font-semibold text-gray-500">Frais de livraison ({formatCurrency(fraisLivraison)}) : pour le livreur.</p>
+              <p className="text-[13px] font-semibold text-gray-500">
+                {commande.frais_livraison_au_livreur > 0
+                  ? `Frais de livraison (${formatCurrency(commande.frais_livraison_au_livreur)}) : le client les paie en espèces au livreur, ils ne sont pas dans le Mobile Money reçu.`
+                  : `Frais de livraison (${formatCurrency(fraisLivraison)}) : pour le livreur.`}
+              </p>
             )}
           </section>
 
