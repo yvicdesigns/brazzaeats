@@ -19,6 +19,8 @@ export interface MontantsZandoDelivery {
   marchandise: number | null
   /** Vrai : le livreur encaisse la course seule, en espèces (option collectFeeAtDelivery). */
   encaisserCourse: boolean
+  /** Vrai : personne ne paie la course au livreur, Zandofood la doit à Zando Delivery (option billFeeToMerchant). */
+  courseAChargeDeZandofood: boolean
   /** Ce que le livreur demandera au client à la porte, en FCFA. */
   aEncaisser: number
   /** Explication à montrer au restaurant quand le cas sort de l'ordinaire, sinon null. */
@@ -34,31 +36,40 @@ export function montantsZandoDelivery(p: {
   paiementEspeces: boolean
   /** orders.frais_livraison_au_livreur : course annoncée au client comme « à remettre au livreur ». */
   courseAnnonceeAuLivreur?: number | null
+  /** Vrai si la livraison a été offerte au client (orders.frais_livraison = 0, code promo). */
+  livraisonOfferte?: boolean
 }): MontantsZandoDelivery {
   if (!p.paiementEspeces) {
     const annoncee = Math.max(0, Math.round(p.courseAnnonceeAuLivreur ?? 0))
-    if (annoncee === 0) return { marchandise: null, encaisserCourse: false, aEncaisser: 0, note: null }
+    // Rien n'a été annoncé au client. Livraison offerte (décision du porteur du projet, 2 décembre
+    // 2026) : c'est Zandofood qui paie le livreur, la course est mise à son compte chez Zando
+    // Delivery. Sinon (anciennes versions de l'app : tout a été envoyé au restaurant), rien ne change.
+    if (annoncee === 0) {
+      return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: p.livraisonOfferte === true, aEncaisser: 0, note: null }
+    }
     const due = Math.max(0, Math.round(p.course))
     // Le livreur encaisse le prix du devis du moment. S'il diffère de ce qui a été annoncé au
     // client (grille de prix modifiée entre-temps), le restaurant est prévenu.
     return {
       marchandise: null,
       encaisserCourse: true,
+      courseAChargeDeZandofood: false,
       aEncaisser: due,
       note: due === annoncee ? null : `Course Zando Delivery : ${due} F à remettre au livreur, alors que ${annoncee} F avaient été annoncés au client. Prévenez-le.`,
     }
   }
   const total = Math.max(0, Math.round(p.montantTotal))
   const course = Math.max(0, Math.round(p.course))
-  if (total === 0) return { marchandise: null, encaisserCourse: false, aEncaisser: 0, note: null }
+  if (total === 0) return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 0, note: null }
   const marchandise = total - course
-  if (marchandise >= 1) return { marchandise, encaisserCourse: false, aEncaisser: total, note: null }
+  if (marchandise >= 1) return { marchandise, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: total, note: null }
   // Total inférieur ou égal à la course (très petite commande) : Zando Delivery ne sait pas
   // encaisser moins que sa course. Plutôt que de faire payer trop au client, rien n'est encaissé
   // par le livreur, et le restaurant est prévenu.
   return {
     marchandise: null,
     encaisserCourse: false,
+    courseAChargeDeZandofood: false,
     aEncaisser: 0,
     note: `Total de la commande (${total} F) inférieur ou égal à la course Zando Delivery (${course} F) : le livreur n'encaisse rien, à régler directement avec le client.`,
   }

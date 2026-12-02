@@ -5,7 +5,7 @@ describe('montants déclarés à Zando Delivery', () => {
   it('en espèces, le livreur encaisse exactement le total vu par le client, jamais la livraison deux fois', () => {
     // Repas 5 000 F + forfait 1 000 F affiché = 6 000 F ; course Zando réelle 1 300 F.
     const r = montantsZandoDelivery({ montantTotal: 6000, course: 1300, paiementEspeces: true })
-    expect(r).toEqual({ marchandise: 4700, encaisserCourse: false, aEncaisser: 6000, note: null })
+    expect(r).toEqual({ marchandise: 4700, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 6000, note: null })
     // Zando Delivery encaisse marchandise + course : c'est bien le total, pas 7 300 F.
     expect(r.marchandise + 1300).toBe(6000)
   })
@@ -16,13 +16,13 @@ describe('montants déclarés à Zando Delivery', () => {
   })
 
   it('Mobile Money, ancienne app (tout envoyé au restaurant) : le livreur n’encaisse rien', () => {
-    expect(montantsZandoDelivery({ montantTotal: 6000, course: 1300, paiementEspeces: false })).toEqual({ marchandise: null, encaisserCourse: false, aEncaisser: 0, note: null })
+    expect(montantsZandoDelivery({ montantTotal: 6000, course: 1300, paiementEspeces: false })).toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 0, note: null })
   })
 
   it('Mobile Money avec course annoncée : le livreur encaisse la course seule, en espèces', () => {
     // Repas 5 000 F envoyé au restaurant par Mobile Money, course 1 300 F remise au livreur.
     expect(montantsZandoDelivery({ montantTotal: 6300, course: 1300, paiementEspeces: false, courseAnnonceeAuLivreur: 1300 }))
-      .toEqual({ marchandise: null, encaisserCourse: true, aEncaisser: 1300, note: null })
+      .toEqual({ marchandise: null, encaisserCourse: true, courseAChargeDeZandofood: false, aEncaisser: 1300, note: null })
   })
 
   it('Mobile Money : si le prix de la course a changé depuis l’annonce, le restaurant est prévenu', () => {
@@ -34,7 +34,7 @@ describe('montants déclarés à Zando Delivery', () => {
 
   it('en espèces, la course annoncée au livreur est ignorée : il encaisse déjà tout', () => {
     expect(montantsZandoDelivery({ montantTotal: 6300, course: 1300, paiementEspeces: true, courseAnnonceeAuLivreur: 1300 }))
-      .toEqual({ marchandise: 5000, encaisserCourse: false, aEncaisser: 6300, note: null })
+      .toEqual({ marchandise: 5000, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 6300, note: null })
   })
 
   it('livraison offerte : le client ne paie que son repas', () => {
@@ -50,6 +50,15 @@ describe('montants déclarés à Zando Delivery', () => {
       expect(r.aEncaisser).toBe(0)
       expect(r.note).toContain('le livreur n\'encaisse rien')
     }
-    expect(montantsZandoDelivery({ montantTotal: 0, course: 1300, paiementEspeces: true })).toEqual({ marchandise: null, encaisserCourse: false, aEncaisser: 0, note: null })
+    expect(montantsZandoDelivery({ montantTotal: 0, course: 1300, paiementEspeces: true })).toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 0, note: null })
+  })
+
+  it('Mobile Money et livraison offerte : le livreur n’encaisse rien, Zandofood doit la course', () => {
+    expect(montantsZandoDelivery({ montantTotal: 5000, course: 1300, paiementEspeces: false, livraisonOfferte: true }))
+      .toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: true, aEncaisser: 0, note: null })
+  })
+
+  it('livraison offerte payée en espèces : rien de plus n’est mis au compte de Zandofood (la course est prise sur les espèces)', () => {
+    expect(montantsZandoDelivery({ montantTotal: 5000, course: 1300, paiementEspeces: true, livraisonOfferte: true }).courseAChargeDeZandofood).toBe(false)
   })
 })
