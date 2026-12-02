@@ -61,4 +61,11 @@ describe('montants déclarés à Zando Delivery', () => {
   it('livraison offerte payée en espèces : rien de plus n’est mis au compte de Zandofood (la course est prise sur les espèces)', () => {
     expect(montantsZandoDelivery({ montantTotal: 5000, course: 1300, paiementEspeces: true, livraisonOfferte: true }).courseAChargeDeZandofood).toBe(false)
   })
+
+  it('Mobile Money, reste à payer inférieur à la course (solde utilisé) : l’app écrit 0, Zandofood doit la course', () => {
+    expect(montantsZandoDelivery({ montantTotal: 6300, course: 1300, paiementEspeces: false, courseAnnonceeAuLivreur: 0 }))
+      .toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: true, aEncaisser: 0, note: null })
+    // Champ vide (ancienne app) : rien n'est mis au compte de Zandofood.
+    expect(montantsZandoDelivery({ montantTotal: 6300, course: 1300, paiementEspeces: false, courseAnnonceeAuLivreur: null }).courseAChargeDeZandofood).toBe(false)
+  })
 })

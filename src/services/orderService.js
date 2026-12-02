@@ -71,7 +71,7 @@ export async function createOrder({
   adresseLivraison = null,
   notes           = null,
   fraisLivraison  = 1000,
-  fraisLivraisonAuLivreur = 0, // part de la livraison remise en espèces au livreur Zando (Mobile Money)
+  fraisLivraisonAuLivreur = null, // Zando Delivery + Mobile Money : part de la livraison remise en espèces au livreur (0 = rien)
   remise          = 0,
   soldeUtilise    = 0,  // montant du solde Zandofood utilisé
   promoId         = null,
@@ -111,7 +111,8 @@ export async function createOrder({
         preuve_paiement_url: preuvePaiementUrl,
         adresse_livraison: adresseLivraison,
         notes,
-        ...(type === 'livraison' && modePaiement === 'mobile_money' && fraisLivraisonAuLivreur > 0
+        // null = non concerné ; 0 = rien à remettre au livreur (Zandofood paie la course) ; >0 = à remettre.
+        ...(type === 'livraison' && modePaiement === 'mobile_money' && fraisLivraisonAuLivreur !== null && fraisLivraisonAuLivreur >= 0
           ? { frais_livraison_au_livreur: fraisLivraisonAuLivreur }
           : {}),
       })

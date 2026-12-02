@@ -41,11 +41,14 @@ export function montantsZandoDelivery(p: {
 }): MontantsZandoDelivery {
   if (!p.paiementEspeces) {
     const annoncee = Math.max(0, Math.round(p.courseAnnonceeAuLivreur ?? 0))
-    // Rien n'a été annoncé au client. Livraison offerte (décision du porteur du projet, 2 décembre
-    // 2026) : c'est Zandofood qui paie le livreur, la course est mise à son compte chez Zando
-    // Delivery. Sinon (anciennes versions de l'app : tout a été envoyé au restaurant), rien ne change.
+    // Rien à remettre au livreur. Deux cas où personne ne le paie, et où Zandofood lui doit donc
+    // la course (décisions du porteur du projet, 2 décembre 2026), mise à son compte chez Zando
+    // Delivery : la livraison offerte, et le « 0 » écrit par l'app quand le reste à payer du
+    // client (après solde ou remise) ne couvre pas la course. Un champ vide vient d'une ancienne
+    // version de l'app (tout a été envoyé au restaurant) : rien ne change pour elle.
     if (annoncee === 0) {
-      return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: p.livraisonOfferte === true, aEncaisser: 0, note: null }
+      const zeroAnnonce = p.courseAnnonceeAuLivreur === 0
+      return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: p.livraisonOfferte === true || zeroAnnonce, aEncaisser: 0, note: null }
     }
     const due = Math.max(0, Math.round(p.course))
     // Le livreur encaisse le prix du devis du moment. S'il diffère de ce qui a été annoncé au

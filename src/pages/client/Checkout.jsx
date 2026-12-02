@@ -516,7 +516,9 @@ export default function Checkout() {
       adresseLivraison,
       notes:            donnees.notes?.trim() || null,
       fraisLivraison,
-      fraisLivraisonAuLivreur: courseAuLivreur,
+      // Livré par Zando Delivery et payé par Mobile Money : on écrit toujours la part à remettre
+      // au livreur, même 0 (Zandofood paie alors la course). Sinon rien.
+      fraisLivraisonAuLivreur: (donnees.type === 'livraison' && donnees.modePaiement === 'mobile_money' && typeof fraisZando?.frais === 'number') ? courseAuLivreur : null,
       remise:           remise + remiseFidelite,
       soldeUtilise,
       livraisonGratuite,
