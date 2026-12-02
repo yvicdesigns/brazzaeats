@@ -111,6 +111,8 @@ export async function createOrder({
         preuve_paiement_url: preuvePaiementUrl,
         adresse_livraison: adresseLivraison,
         notes,
+        // Part déjà réglée avec le solde : le livreur ne doit pas la réclamer (montant_total reste complet).
+        ...(soldeUtilise > 0 ? { solde_utilise: Math.round(soldeUtilise) } : {}),
         // null = non concerné ; 0 = rien à remettre au livreur (Zandofood paie la course) ; >0 = à remettre.
         ...(type === 'livraison' && modePaiement === 'mobile_money' && fraisLivraisonAuLivreur !== null && fraisLivraisonAuLivreur >= 0
           ? { frais_livraison_au_livreur: fraisLivraisonAuLivreur }

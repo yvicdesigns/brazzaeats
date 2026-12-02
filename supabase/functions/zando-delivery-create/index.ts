@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, frais_livraison, mode_paiement, frais_livraison_au_livreur, zando_delivery_ref')
+      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, zando_delivery_ref')
       .eq('id', order_id)
       .single()
     if (orderErr || !order) return json({ error: 'Commande introuvable' }, 404)
@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
     }
     const montants = montantsZandoDelivery({
       montantTotal: order.montant_total ?? 0,
+      soldeUtilise: order.solde_utilise,
       course,
       paiementEspeces: especes,
       courseAnnonceeAuLivreur: order.frais_livraison_au_livreur,

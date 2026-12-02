@@ -49,6 +49,7 @@ describe('montants déclarés à Zando Delivery', () => {
       expect(r.marchandise).toBeNull()
       expect(r.aEncaisser).toBe(0)
       expect(r.note).toContain('le livreur n\'encaisse rien')
+      expect(r.courseAChargeDeZandofood).toBe(true)
     }
     expect(montantsZandoDelivery({ montantTotal: 0, course: 1300, paiementEspeces: true })).toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 0, note: null })
   })
@@ -67,5 +68,16 @@ describe('montants déclarés à Zando Delivery', () => {
       .toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: true, aEncaisser: 0, note: null })
     // Champ vide (ancienne app) : rien n'est mis au compte de Zandofood.
     expect(montantsZandoDelivery({ montantTotal: 6300, course: 1300, paiementEspeces: false, courseAnnonceeAuLivreur: null }).courseAChargeDeZandofood).toBe(false)
+  })
+
+  it('espèces et solde utilisé : le livreur ne réclame pas la part déjà réglée avec le solde', () => {
+    // Repas 5 000 F + course 1 300 F = 6 300 F ; 2 000 F réglés avec le solde : il reste 4 300 F.
+    const r = montantsZandoDelivery({ montantTotal: 6300, soldeUtilise: 2000, course: 1300, paiementEspeces: true })
+    expect(r).toEqual({ marchandise: 3000, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 4300, note: null })
+  })
+
+  it('espèces et tout réglé avec le solde : le livreur n’encaisse rien, Zandofood doit la course', () => {
+    expect(montantsZandoDelivery({ montantTotal: 6300, soldeUtilise: 6300, course: 1300, paiementEspeces: true }))
+      .toEqual({ marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: true, aEncaisser: 0, note: null })
   })
 })

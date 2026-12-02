@@ -28,8 +28,10 @@ export interface MontantsZandoDelivery {
 }
 
 export function montantsZandoDelivery(p: {
-  /** orders.montant_total : ce que le client doit, livraison comprise (FCFA, entier). */
+  /** orders.montant_total : valeur de la commande, livraison comprise (FCFA, entier). */
   montantTotal: number
+  /** orders.solde_utilise : part déjà réglée avec le solde Zandofood du client, à ne pas réclamer. */
+  soldeUtilise?: number | null
   /** Prix de la course donné par le devis Zando Delivery (FCFA, entier). */
   course: number
   /** Vrai si le client paie en espèces à la livraison ; faux s'il a déjà payé. */
@@ -61,9 +63,11 @@ export function montantsZandoDelivery(p: {
       note: due === annoncee ? null : `Course Zando Delivery : ${due} F à remettre au livreur, alors que ${annoncee} F avaient été annoncés au client. Prévenez-le.`,
     }
   }
-  const total = Math.max(0, Math.round(p.montantTotal))
+  // Ce que le client doit encore : la commande moins ce qu'il a déjà réglé avec son solde.
+  const total = Math.max(0, Math.round(p.montantTotal) - Math.max(0, Math.round(p.soldeUtilise ?? 0)))
   const course = Math.max(0, Math.round(p.course))
-  if (total === 0) return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: 0, note: null }
+  // Tout est déjà réglé (solde) : le livreur n'encaisse rien, Zandofood lui doit la course.
+  if (total === 0) return { marchandise: null, encaisserCourse: false, courseAChargeDeZandofood: Math.round(p.montantTotal) > 0, aEncaisser: 0, note: null }
   const marchandise = total - course
   if (marchandise >= 1) return { marchandise, encaisserCourse: false, courseAChargeDeZandofood: false, aEncaisser: total, note: null }
   // Total inférieur ou égal à la course (très petite commande) : Zando Delivery ne sait pas
@@ -72,8 +76,8 @@ export function montantsZandoDelivery(p: {
   return {
     marchandise: null,
     encaisserCourse: false,
-    courseAChargeDeZandofood: false,
+    courseAChargeDeZandofood: true,
     aEncaisser: 0,
-    note: `Total de la commande (${total} F) inférieur ou égal à la course Zando Delivery (${course} F) : le livreur n'encaisse rien, à régler directement avec le client.`,
+    note: `Reste à payer (${total} F) inférieur ou égal à la course Zando Delivery (${course} F) : le livreur n'encaisse rien, à régler directement avec le client.`,
   }
 }
