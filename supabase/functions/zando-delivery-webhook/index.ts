@@ -1,3 +1,6 @@
+// DÉPLOIEMENT : toujours avec --no-verify-jwt (supabase functions deploy zando-delivery-webhook
+// --no-verify-jwt). Sans cela la passerelle Supabase exige un jeton et refuse Zando Delivery
+// (HTTP 401) avant même que la signature soit vérifiée ici.
 // Edge Function — reçoit les événements de suivi de Zando Delivery (webhook partenaire) et met
 // à jour le statut de la commande Zandofood correspondante. Endpoint public (appelé par un
 // serveur tiers, pas par un utilisateur connecté) : l'authenticité vient uniquement de la
@@ -54,12 +57,14 @@ Deno.serve(async (req) => {
     const event = JSON.parse(rawBody)
     if (event.type !== 'delivery.status_changed') return json({ ok: true, ignored: event.type })
 
-    const { ref, to } = event.data ?? {}
+    const { ref, to, trackingUrl } = event.data ?? {}
     const nouveauStatut = STATUT_PAR_LIVRAISON[to]
     if (!ref || !nouveauStatut) return json({ ok: true, ignored: to })
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    const { error } = await supabase.from('orders').update({ statut: nouveauStatut }).eq('zando_delivery_ref', ref)
+    const { error } = await supabase.from('orders')
+      .update({ statut: nouveauStatut, ...(trackingUrl ? { zando_delivery_tracking_url: trackingUrl } : {}) })
+      .eq('zando_delivery_ref', ref)
     if (error) return json({ error: error.message }, 500)
 
     return json({ ok: true })

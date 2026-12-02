@@ -349,6 +349,11 @@ export default function Tracking() {
         )}
 
         {/* Livraison confiée à Zando Delivery : son propre suivi en direct fait foi. */}
+        {details.zando_delivery_tracking_url && !['livrée', 'annulée'].includes(details.statut) && (
+          <p className="mt-3 text-sm font-semibold text-purple-800 bg-purple-50 rounded-xl px-3 py-2">
+            🔑 Le livreur vous demandera un code de réception à 4 chiffres : il est affiché sur la page ci-dessous. Ne le donnez qu'au livreur, en main propre.
+          </p>
+        )}
         {details.zando_delivery_tracking_url && (
           <a
             href={details.zando_delivery_tracking_url}
@@ -358,7 +363,7 @@ export default function Tracking() {
                        text-purple-700 rounded-xl py-2.5 text-sm font-bold hover:bg-purple-100 transition-colors"
           >
             <LocateFixed className="w-4 h-4" />
-            Suivre le livreur en direct (Zando Delivery)
+            Voir mon code et suivre le livreur (Zando Delivery)
           </a>
         )}
 

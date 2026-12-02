@@ -198,6 +198,9 @@ Deno.serve(async (req) => {
       zando_delivery_ref: delivery.ref,
       zando_delivery_erreur: montants.note,
       zando_delivery_code_collecte: delivery.pickupProof?.code ?? null,
+      // Page de suivi Zando Delivery du client : elle affiche son code de réception, que le
+      // livreur doit saisir à la porte.
+      ...(delivery.tracking?.url ? { zando_delivery_tracking_url: delivery.tracking.url } : {}),
     }).eq('id', order.id)
 
     return json({ data: delivery })
