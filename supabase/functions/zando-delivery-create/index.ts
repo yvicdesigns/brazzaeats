@@ -193,7 +193,12 @@ Deno.serve(async (req) => {
     // création) — zando_delivery_tracking_url sera renseigné plus tard par le webhook, quand
     // Zando Delivery l'exposera dans son payload (à faire côté Zando Delivery).
     // La note éventuelle (cas inhabituel d'encaissement) est montrée au restaurant sur la commande.
-    await supabase.from('orders').update({ zando_delivery_ref: delivery.ref, zando_delivery_erreur: montants.note }).eq('id', order.id)
+    // Le code de collecte est celui que le livreur doit saisir au comptoir : le restaurant le lui donne.
+    await supabase.from('orders').update({
+      zando_delivery_ref: delivery.ref,
+      zando_delivery_erreur: montants.note,
+      zando_delivery_code_collecte: delivery.pickupProof?.code ?? null,
+    }).eq('id', order.id)
 
     return json({ data: delivery })
   } catch (err) {

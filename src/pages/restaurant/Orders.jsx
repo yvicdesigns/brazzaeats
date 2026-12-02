@@ -60,7 +60,16 @@ function EtatZandoDelivery({ commande }) {
     else toast.success('Livreur demandé à Zando Delivery')
   }
   if (commande.zando_delivery_ref) {
-    return <p className="text-[13px] font-semibold text-gray-500">Livreur demandé à Zando Delivery — il confirmera la remise.</p>
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[13px] font-semibold text-gray-500">Livreur demandé à Zando Delivery — il confirmera la remise.</p>
+        {commande.zando_delivery_code_collecte && commande.statut === 'prête' && (
+          <p className="text-[13px] font-bold text-brand-800 bg-brand-50 rounded-xl px-3 py-2">
+            🔑 Code à donner au livreur : <span className="text-lg tabular-nums tracking-widest">{commande.zando_delivery_code_collecte}</span>
+          </p>
+        )}
+      </div>
+    )
   }
   // Sans réponse après 2 minutes, la demande s'est perdue : on propose de la relancer
   const bloquee = Date.now() - new Date(commande.updated_at ?? commande.created_at).getTime() > 2 * 60000
