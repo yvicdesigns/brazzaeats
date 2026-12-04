@@ -78,6 +78,10 @@ function quartierParProximite(latitude, longitude) {
 }
 
 // ── Avantages par niveau de fidélité ──────────────────────
+// Plafond des plats payables en espèces pour une livraison Zando Delivery (F CFA) : au-delà,
+// le livreur ne peut pas avancer l'argent au restaurant.
+const PLAFOND_ESPECES_LIVRAISON = 15000
+
 const AVANTAGES_TIER = {
   Bronze:  { remisePct: 0,  label: null },
   Argent:  { remisePct: 0,  label: null },
@@ -343,6 +347,21 @@ export default function Checkout() {
     typeof fraisZando?.frais === 'number' && fraisLivraison > 0 && total > fraisLivraison
   ) ? fraisLivraison : 0
   const montantMobileMoney = total - courseAuLivreur
+
+  // Livraison par Zando Delivery payée en espèces : le livreur avance le prix des plats au
+  // restaurant avec sa caisse de départ. Au-dessus du plafond (décision du porteur du projet,
+  // 4 décembre 2026), il ne peut pas avancer : le repas se paie par Mobile Money au restaurant.
+  const prixDesPlats      = Math.max(0, sousTotal - remise - remiseFidelite)
+  const especesImpossibles = (
+    type === 'livraison' && typeof fraisZando?.frais === 'number' && prixDesPlats > PLAFOND_ESPECES_LIVRAISON
+  )
+  const paiementImpossible = especesImpossibles && !mobileMoneyDisponible
+
+  useEffect(() => {
+    if (especesImpossibles && mobileMoneyDisponible && modePaiement === 'cash') {
+      setValue('modePaiement', 'mobile_money')
+    }
+  }, [especesImpossibles, mobileMoneyDisponible, modePaiement, setValue])
 
   async function appliquerCode() {
     const code = codeInput.trim().toUpperCase()
@@ -667,7 +686,9 @@ export default function Checkout() {
           <div className="space-y-2">
             {/* Cash — affiché en premier */}
             {[
-              { val: 'cash',         emoji: '💵', titre: 'Espèces',       sub: 'Paiement à la livraison' },
+              ...(especesImpossibles
+                ? []
+                : [{ val: 'cash',     emoji: '💵', titre: 'Espèces',       sub: 'Paiement à la livraison' }]),
               ...(mobileMoneyDisponible
                 ? [{ val: 'mobile_money', emoji: '📱', titre: 'Mobile Money', sub: operateursDisponibles.join(' ou ') }]
                 : []),
@@ -692,6 +713,15 @@ export default function Checkout() {
               </label>
             ))}
           </div>
+
+          {especesImpossibles && (
+            <p className="mt-3 text-xs font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2">
+              ℹ️ Au-dessus de {formatCurrency(PLAFOND_ESPECES_LIVRAISON)} de plats, le repas se paie par Mobile Money au restaurant.
+              {paiementImpossible
+                ? ' Ce restaurant n\'accepte pas encore le Mobile Money : réduisez votre commande ou choisissez le retrait sur place.'
+                : ' Seule la livraison se paie en espèces au livreur.'}
+            </p>
+          )}
 
           {/* Choix de l'opérateur Mobile Money */}
           {modePaiement === 'mobile_money' && (
@@ -901,7 +931,7 @@ export default function Checkout() {
         {/* ── Bouton de confirmation ───────────────────── */}
         <button
           type="submit"
-          disabled={envoi || (type === 'livraison' && (calculFraisEnCours || livraisonIndisponible))}
+          disabled={envoi || paiementImpossible || (type === 'livraison' && (calculFraisEnCours || livraisonIndisponible))}
           className="w-full bg-brand-500 text-white font-bold py-4 rounded-xl text-base
                      hover:bg-brand-600 disabled:opacity-60 active:scale-[0.98]
                      transition-all shadow-lg flex items-center justify-center gap-2"
