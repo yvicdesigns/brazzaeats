@@ -583,7 +583,7 @@ export async function getAllUsers(role = null) {
   try {
     let query = supabase
       .from('profiles')
-      .select('id, nom, telephone, role, actif, solde, created_at')
+      .select('id, nom, telephone, role, actif, solde, especes_bloquees, created_at')
       .order('created_at', { ascending: false })
 
     if (role) query = query.eq('role', role)
@@ -610,6 +610,25 @@ export async function toggleUserActive(id, actif) {
       .select()
       .single()
 
+    if (error) throw error
+    return { data, error: null }
+  } catch (err) {
+    return { data: null, error: err.message }
+  }
+}
+
+/**
+ * Interdit ou autorise à nouveau le paiement en espèces à la livraison pour un client
+ * (client qui a refusé une commande sans raison : le livreur avait déjà payé le restaurant).
+ */
+export async function setEspecesBloquees(id, bloquees) {
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ especes_bloquees: bloquees })
+      .eq('id', id)
+      .select('id, especes_bloquees')
+      .single()
     if (error) throw error
     return { data, error: null }
   } catch (err) {

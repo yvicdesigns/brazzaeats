@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Users, Search, UserX, UserCheck, Loader2, ChevronDown, Wallet, X, KeyRound, Eye, EyeOff } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { getAllUsers, toggleUserActive, crediterSoldeClient, adminChangePassword } from '@/services/adminService'
+import { getAllUsers, toggleUserActive, crediterSoldeClient, adminChangePassword, setEspecesBloquees as setEspecesBloqueesClient } from '@/services/adminService'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { ROLES } from '@/utils/constants'
 
@@ -162,6 +162,17 @@ function LigneUtilisateur({ utilisateur, onToggle, loading, onglet }) {
   const [modalSolde,  setModalSolde]  = useState(false)
   const [modalMdp,    setModalMdp]    = useState(false)
   const [solde,       setSolde]       = useState(utilisateur.solde ?? 0)
+  const [especesBloquees, setEspecesBloquees] = useState(utilisateur.especes_bloquees === true)
+  const [majEspeces,      setMajEspeces]      = useState(false)
+
+  async function basculerEspeces() {
+    setMajEspeces(true)
+    const { error } = await setEspecesBloqueesClient(utilisateur.id, !especesBloquees)
+    setMajEspeces(false)
+    if (error) { toast.error('Erreur : ' + error); return }
+    setEspecesBloquees(b => !b)
+    toast.success(especesBloquees ? 'Espèces de nouveau autorisées' : 'Espèces interdites : Mobile Money seulement')
+  }
 
   return (
     <div className="border-t border-gray-50 first:border-0">
@@ -229,6 +240,25 @@ function LigneUtilisateur({ utilisateur, onToggle, loading, onglet }) {
                     (actuel : {formatCurrency(solde)})
                   </span>
                 )}
+              </button>
+            )}
+
+            {/* Client qui a refusé une commande sans raison : plus d'espèces à la livraison */}
+            {onglet === 'client' && (
+              <button
+                onClick={basculerEspeces}
+                disabled={majEspeces}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border
+                           text-xs font-bold transition-colors disabled:opacity-60 min-h-[44px] ${
+                  especesBloquees
+                    ? 'bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200'
+                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                {majEspeces ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span aria-hidden>💵</span>}
+                {especesBloquees
+                  ? 'Espèces interdites — autoriser à nouveau'
+                  : 'Interdire les espèces (a refusé une commande)'}
               </button>
             )}
 

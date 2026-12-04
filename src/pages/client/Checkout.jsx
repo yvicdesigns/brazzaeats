@@ -352,9 +352,12 @@ export default function Checkout() {
   // restaurant avec sa caisse de départ. Au-dessus du plafond (décision du porteur du projet,
   // 4 décembre 2026), il ne peut pas avancer : le repas se paie par Mobile Money au restaurant.
   const prixDesPlats      = Math.max(0, sousTotal - remise - remiseFidelite)
-  const especesImpossibles = (
+  const auDessusDuPlafond = (
     type === 'livraison' && typeof fraisZando?.frais === 'number' && prixDesPlats > PLAFOND_ESPECES_LIVRAISON
   )
+  // Compte privé d'espèces par l'administration (commande refusée sans raison à la porte).
+  const especesBloquees    = type === 'livraison' && profile?.especes_bloquees === true
+  const especesImpossibles = auDessusDuPlafond || especesBloquees
   const paiementImpossible = especesImpossibles && !mobileMoneyDisponible
 
   useEffect(() => {
@@ -716,9 +719,13 @@ export default function Checkout() {
 
           {especesImpossibles && (
             <p className="mt-3 text-xs font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2">
-              ℹ️ Au-dessus de {formatCurrency(PLAFOND_ESPECES_LIVRAISON)} de plats, le repas se paie par Mobile Money au restaurant.
+              ℹ️ {especesBloquees
+                ? 'Le paiement en espèces n\'est plus disponible pour votre compte : le repas se paie par Mobile Money au restaurant.'
+                : `Au-dessus de ${formatCurrency(PLAFOND_ESPECES_LIVRAISON)} de plats, le repas se paie par Mobile Money au restaurant.`}
               {paiementImpossible
-                ? ' Ce restaurant n\'accepte pas encore le Mobile Money : réduisez votre commande ou choisissez le retrait sur place.'
+                ? (especesBloquees
+                    ? ' Ce restaurant n\'accepte pas encore le Mobile Money : choisissez le retrait sur place.'
+                    : ' Ce restaurant n\'accepte pas encore le Mobile Money : réduisez votre commande ou choisissez le retrait sur place.')
                 : ' Seule la livraison se paie en espèces au livreur.'}
             </p>
           )}

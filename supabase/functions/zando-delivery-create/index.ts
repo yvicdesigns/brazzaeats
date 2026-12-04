@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
           lng: restaurant.longitude,
           addressText: restaurant.adresse ?? restaurant.nom,
           ...(aPayerAuRestaurant > 0
-            ? { instructionsPublic: `Payez ${aPayerAuRestaurant} F en espèces au restaurant avant de prendre la commande (prix du repas).` }
+            ? { instructionsPublic: `Appelez d'abord le client. S'il ne répond pas, ne payez pas et ne prenez pas la commande. S'il confirme, payez ${aPayerAuRestaurant} F en espèces au restaurant avant de prendre la commande (prix du repas).` }
             : {}),
           contactName: restaurant.nom,
           contactPhone: restaurantOwner?.telephone ?? '+242000000000',
