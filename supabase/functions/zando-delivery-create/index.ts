@@ -198,6 +198,9 @@ Deno.serve(async (req) => {
         // Livraison offerte et commande déjà payée : personne ne paie le livreur, Zandofood doit
         // la course à Zando Delivery (déduite de son prochain reversement).
         ...(montants.courseAChargeDeZandofood ? { billFeeToMerchant: true } : {}),
+        // Ce que le livreur paie en espèces au restaurant en prenant la commande : Zando Delivery
+        // l'affiche au livreur et le compte dans ses comptes du soir (caisse de départ).
+        ...(aPayerAuRestaurant > 0 ? { pickupAdvance: { amountMinor: aPayerAuRestaurant } } : {}),
       }),
     })
     if (!deliveryRes.ok) return await echec(`Zando Delivery a refusé la livraison (erreur ${deliveryRes.status})`, 502)
