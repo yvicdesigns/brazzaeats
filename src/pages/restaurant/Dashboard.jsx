@@ -287,7 +287,7 @@ export default function Dashboard() {
               {versementAVenir ? (
                 <div className="p-3.5 rounded-xl bg-brand-50/70 flex flex-col gap-1">
                   <span className="text-[13px] font-bold text-brand-700">
-                    À venir · période du {dateCourte(versementAVenir.periode_debut)} au {dateCourte(versementAVenir.periode_fin)}
+                    Dépôt à venir · commandes du {dateCourte(versementAVenir.periode_debut)}{versementAVenir.periode_fin !== versementAVenir.periode_debut ? ` au ${dateCourte(versementAVenir.periode_fin)}` : ''}
                   </span>
                   <span className="text-xl font-extrabold text-brand-800 tabular-nums">{formatCurrency(versementAVenir.montant_net)}</span>
                 </div>

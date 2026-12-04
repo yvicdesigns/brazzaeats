@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Wallet, RefreshCw, CheckCircle, Clock, Loader2, ChevronDown, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { getVersements, genererVersementsSemaine, marquerVerse } from '@/services/adminService'
+import { getVersements, genererVersementsDuJour, marquerVerse } from '@/services/adminService'
 import { formatCurrency } from '@/utils/formatCurrency'
 
 // ── Formatage date ─────────────────────────────────────────
@@ -14,7 +14,7 @@ function dateFR(iso) {
 function periodeFR(debut, fin) {
   const d = new Date(debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
   const f = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
-  return `${d} → ${f}`
+  return d === f ? d : `${d} → ${f}`
 }
 
 // ── Carte versement ────────────────────────────────────────
@@ -64,16 +64,22 @@ function CarteVersement({ versement, onMarquerVerse, loading }) {
             {/* Détail financier */}
             <div className="bg-white rounded-xl p-3 space-y-2">
               <div className="flex justify-between text-xs">
-                <span className="text-gray-500">CA brut</span>
+                <span className="text-gray-500">Prix des plats (hors livraison)</span>
                 <span className="font-semibold text-gray-800 tabular-nums">{formatCurrency(versement.ca_brut)}</span>
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-gray-500">Commission Zandofood</span>
                 <span className="font-semibold text-red-400 tabular-nums">− {formatCurrency(versement.commission)}</span>
               </div>
+              {versement.deja_recu > 0 && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-500">Déjà reçu directement par le restaurant</span>
+                  <span className="font-semibold text-red-400 tabular-nums">− {formatCurrency(versement.deja_recu)}</span>
+                </div>
+              )}
               <div className="h-px bg-gray-100" />
               <div className="flex justify-between text-sm">
-                <span className="font-semibold text-gray-800">Net à verser</span>
+                <span className="font-semibold text-gray-800">À déposer au restaurant</span>
                 <span className="font-black text-green-600 tabular-nums">{formatCurrency(versement.montant_net)}</span>
               </div>
             </div>
@@ -132,13 +138,13 @@ export default function AdminVersements() {
 
   async function handleGenerer() {
     setGenerating(true)
-    const { data: nb, error } = await genererVersementsSemaine()
+    const { data: nb, error } = await genererVersementsDuJour()
     setGenerating(false)
     if (error) { toast.error('Erreur : ' + error); return }
     if (nb === 0) {
-      toast('Aucun nouveau versement à générer (déjà fait ou aucune commande)', { icon: 'ℹ️' })
+      toast('Rien à déposer : aucune commande livrée en attente de règlement', { icon: 'ℹ️' })
     } else {
-      toast.success(`${nb} versement${nb > 1 ? 's' : ''} généré${nb > 1 ? 's' : ''}`)
+      toast.success(`${nb} dépôt${nb > 1 ? 's' : ''} à faire ce soir`)
       charger()
     }
   }
@@ -193,7 +199,7 @@ export default function AdminVersements() {
               ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
               : <Zap className="w-3.5 h-3.5" />
             }
-            Générer semaine passée
+            Préparer le dépôt du soir
           </button>
           <button
             onClick={charger}
@@ -232,7 +238,7 @@ export default function AdminVersements() {
             <Wallet className="w-10 h-10 mx-auto mb-3 text-gray-300" strokeWidth={1.5} />
             <p className="text-sm font-medium">Aucun versement</p>
             <p className="text-xs mt-1">
-              Cliquez sur "Générer semaine passée" après chaque semaine
+              Chaque soir, cliquez sur « Préparer le dépôt du soir »
             </p>
           </div>
         ) : (

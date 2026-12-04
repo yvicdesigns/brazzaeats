@@ -1,4 +1,5 @@
 import { supabase } from '@/supabase/client'
+import { versementsParRestaurant } from '@/utils/versementRestaurant'
 
 // ============================================================
 // ADMIN — requêtes Supabase
@@ -726,80 +727,65 @@ export async function getVersementsRestaurant(restaurantId) {
   }
 }
 
+// Les commandes d'avant cette date sont des essais faits sous l'ancien calcul
+// (hebdomadaire, frais de livraison compris) : elles n'entrent pas dans les dépôts.
+const DEBUT_DEPOTS_QUOTIDIENS = '2026-12-04T00:00:00+01:00'
+
 /**
- * Génère automatiquement les versements de la semaine précédente
- * pour tous les restaurants ayant des commandes livrées.
- * Ignore les restaurants déjà traités pour cette période.
+ * Prépare le dépôt du soir : un versement par restaurant, pour toutes ses
+ * commandes livrées qui n'ont pas encore été réglées. Chaque commande est
+ * rattachée à son versement, donc jamais comptée deux fois.
+ * Le calcul (plats − commission − déjà reçu directement) est dans
+ * utils/versementRestaurant.js.
  */
-export async function genererVersementsSemaine() {
+export async function genererVersementsDuJour() {
   try {
-    // Calculer lundi et dimanche de la semaine passée
-    const now = new Date()
-    const jourSemaine = (now.getDay() + 6) % 7 // 0=lundi
-    const lundiCourant = new Date(now)
-    lundiCourant.setDate(now.getDate() - jourSemaine)
-    lundiCourant.setHours(0, 0, 0, 0)
-
-    const lundiPasse = new Date(lundiCourant)
-    lundiPasse.setDate(lundiCourant.getDate() - 7)
-    const dimanchePasse = new Date(lundiCourant)
-    dimanchePasse.setDate(lundiCourant.getDate() - 1)
-    dimanchePasse.setHours(23, 59, 59, 999)
-
-    const periodeDebut = lundiPasse.toISOString().split('T')[0]
-    const periodeFin   = dimanchePasse.toISOString().split('T')[0]
-
-    // Récupérer toutes les commandes livrées de la semaine passée
     const { data: commandes, error: cmdErr } = await supabase
       .from('orders')
-      .select('restaurant_id, montant_total, commission')
+      .select('id, restaurant_id, type, mode_paiement, montant_total, frais_livraison, solde_utilise, frais_livraison_au_livreur, zando_delivery_ref, commission, created_at')
       .eq('statut', 'livrée')
-      .gte('created_at', lundiPasse.toISOString())
-      .lte('created_at', dimanchePasse.toISOString())
+      .is('versement_id', null)
+      .gte('created_at', DEBUT_DEPOTS_QUOTIDIENS)
 
     if (cmdErr) throw cmdErr
     if (!commandes?.length) return { data: 0, error: null }
 
-    // Agréger par restaurant
-    const parRestaurant = {}
-    commandes.forEach(o => {
-      if (!parRestaurant[o.restaurant_id]) {
-        parRestaurant[o.restaurant_id] = { ca_brut: 0, commission: 0, nb_commandes: 0 }
+    let nb = 0
+    for (const [restaurant_id, v] of Object.entries(versementsParRestaurant(commandes))) {
+      // Rien à déposer (tout a été payé directement au restaurant) : les commandes
+      // restent en attente et seront reprises au prochain dépôt.
+      if (v.du <= 0) continue
+
+      const { data: versement, error: insErr } = await supabase
+        .from('versements')
+        .insert({
+          restaurant_id,
+          periode_debut: v.premierJour,
+          periode_fin:   v.dernierJour,
+          ca_brut:       v.plats,
+          commission:    v.commission,
+          deja_recu:     v.recuDirect,
+          montant_net:   v.du,
+          nb_commandes:  v.nbCommandes,
+          statut:        'en_attente',
+        })
+        .select('id')
+        .single()
+      if (insErr) throw insErr
+
+      const { error: majErr } = await supabase
+        .from('orders')
+        .update({ versement_id: versement.id })
+        .in('id', v.ids)
+        .is('versement_id', null)
+      if (majErr) {
+        // Sans rattachement, ces commandes seraient recomptées : on retire le versement.
+        await supabase.from('versements').delete().eq('id', versement.id)
+        throw majErr
       }
-      parRestaurant[o.restaurant_id].ca_brut      += o.montant_total ?? 0
-      parRestaurant[o.restaurant_id].commission   += o.commission ?? 0
-      parRestaurant[o.restaurant_id].nb_commandes += 1
-    })
-
-    // Vérifier quels restaurants ont déjà un versement pour cette période
-    const { data: existants } = await supabase
-      .from('versements')
-      .select('restaurant_id')
-      .eq('periode_debut', periodeDebut)
-      .eq('periode_fin', periodeFin)
-
-    const dejaCrees = new Set((existants ?? []).map(v => v.restaurant_id))
-
-    // Insérer les nouveaux versements
-    const lignes = Object.entries(parRestaurant)
-      .filter(([id]) => !dejaCrees.has(id))
-      .map(([restaurant_id, stats]) => ({
-        restaurant_id,
-        periode_debut: periodeDebut,
-        periode_fin:   periodeFin,
-        ca_brut:       Math.round(stats.ca_brut),
-        commission:    Math.round(stats.commission),
-        montant_net:   Math.round(stats.ca_brut - stats.commission),
-        nb_commandes:  stats.nb_commandes,
-        statut:        'en_attente',
-      }))
-
-    if (!lignes.length) return { data: 0, error: null }
-
-    const { error: insErr } = await supabase.from('versements').insert(lignes)
-    if (insErr) throw insErr
-
-    return { data: lignes.length, error: null }
+      nb += 1
+    }
+    return { data: nb, error: null }
   } catch (err) {
     return { data: 0, error: err.message }
   }
