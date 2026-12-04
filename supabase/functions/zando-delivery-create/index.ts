@@ -10,6 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { positionClient } from '../_shared/zando-delivery-position.ts'
 import { montantsZandoDelivery } from '../_shared/zando-delivery-montants.ts'
+import { aPayerAuRestaurantParLeLivreur } from '../_shared/versement-restaurant.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, zando_delivery_ref')
+      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, commission, zando_delivery_ref')
       .eq('id', order_id)
       .single()
     if (orderErr || !order) return json({ error: 'Commande introuvable' }, 404)
@@ -153,6 +154,11 @@ Deno.serve(async (req) => {
       livraisonOfferte: (order.frais_livraison ?? 0) === 0,
     })
 
+    // Zandofood ne garde pas l'argent des restaurants : ce que le restaurant n'a pas reçu du
+    // client (commande en espèces, part réglée avec le solde), le livreur le lui remet en
+    // espèces en prenant la commande. La consigne s'affiche dans son application.
+    const aPayerAuRestaurant = aPayerAuRestaurantParLeLivreur(order)
+
     const deliveryRes = await fetch(`${ZANDO_DELIVERY_URL}/v1/deliveries`, {
       method: 'POST',
       headers,
@@ -165,6 +171,9 @@ Deno.serve(async (req) => {
           lat: restaurant.latitude,
           lng: restaurant.longitude,
           addressText: restaurant.adresse ?? restaurant.nom,
+          ...(aPayerAuRestaurant > 0
+            ? { instructionsPublic: `Payez ${aPayerAuRestaurant} F en espèces au restaurant avant de prendre la commande (prix du repas).` }
+            : {}),
           contactName: restaurant.nom,
           contactPhone: restaurantOwner?.telephone ?? '+242000000000',
         },
@@ -203,6 +212,7 @@ Deno.serve(async (req) => {
       zando_delivery_ref: delivery.ref,
       zando_delivery_erreur: montants.note,
       zando_delivery_code_collecte: delivery.pickupProof?.code ?? null,
+      paye_par_livreur: aPayerAuRestaurant,
       // Page de suivi Zando Delivery du client : elle affiche son code de réception, que le
       // livreur doit saisir à la porte.
       ...(delivery.tracking?.url ? { zando_delivery_tracking_url: delivery.tracking.url } : {}),

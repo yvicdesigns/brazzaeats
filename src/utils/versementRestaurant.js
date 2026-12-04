@@ -1,44 +1,12 @@
-// Ce que Zandofood doit déposer à un restaurant pour ses commandes livrées.
+// Ce que Zandofood doit encore à un restaurant pour ses commandes livrées.
 //
-// Règle décidée par le porteur du projet (décembre 2026) :
-//   dû au restaurant = prix des plats − commission − ce que le restaurant a déjà reçu directement
-//
-// - Les frais de livraison n'entrent jamais dans le versement : ils reviennent au livreur.
-// - Commande livrée par Zando Delivery et payée en espèces : le livreur remet l'argent à
-//   Zando Delivery, qui le reverse à Zandofood. Le restaurant n'a rien reçu : on lui doit les plats.
-// - Commande payée par Mobile Money : le client a payé le restaurant directement. On ne lui doit
-//   que la part réglée avec le solde Zandofood.
-// - Retrait sur place, ou livraison par un livreur qui n'est pas de Zando Delivery : le client
-//   (ou le livreur) paie le restaurant directement. Même chose : seule la part « solde » est due.
+// La règle elle-même est dans supabase/functions/_shared/versement-restaurant.ts (partagée
+// avec la fonction qui demande le livreur) : l'argent des plats arrive directement au
+// restaurant, par Mobile Money ou payé en espèces par le livreur à la collecte. Il ne reste
+// donc ici que les cas rares où personne ne l'a remis (commandes d'avant ce fonctionnement).
+import { duRestaurantPourCommande } from '../../supabase/functions/_shared/versement-restaurant.ts'
 
-/** Montants d'une commande, en F CFA entiers. */
-export function duRestaurantPourCommande(commande) {
-  const total = Math.max(0, Math.round(commande.montant_total ?? 0))
-  const frais = Math.max(0, Math.round(commande.frais_livraison ?? 0))
-  const solde = Math.max(0, Math.round(commande.solde_utilise ?? 0))
-  const commission = Math.max(0, Math.round(commande.commission ?? 0))
-  const plats = Math.max(0, total - frais)
-  const payeParLeClient = Math.max(0, total - solde)
-
-  let recuDirect
-  const parZandoDelivery = Boolean(commande.zando_delivery_ref)
-  if (commande.type === 'livraison' && parZandoDelivery && commande.mode_paiement !== 'mobile_money') {
-    // Espèces encaissées par le livreur Zando Delivery : rien n'arrive directement au restaurant.
-    recuDirect = 0
-  } else if (
-    commande.mode_paiement === 'mobile_money' &&
-    typeof commande.frais_livraison_au_livreur === 'number'
-  ) {
-    // Mobile Money en deux parties : le restaurant a reçu tout sauf la course payée au livreur.
-    recuDirect = payeParLeClient - commande.frais_livraison_au_livreur
-  } else {
-    // Paiement direct au restaurant ; les frais de livraison éventuels vont à son livreur.
-    recuDirect = payeParLeClient - frais
-  }
-  recuDirect = Math.min(plats, Math.max(0, Math.round(recuDirect)))
-
-  return { plats, commission, recuDirect, du: plats - commission - recuDirect }
-}
+export { duRestaurantPourCommande }
 
 /**
  * Regroupe les commandes par restaurant.

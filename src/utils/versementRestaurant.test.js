@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { duRestaurantPourCommande, versementsParRestaurant } from './versementRestaurant'
+import { aPayerAuRestaurantParLeLivreur } from '../../supabase/functions/_shared/versement-restaurant.ts'
 
 const base = { type: 'livraison', montant_total: 4500, frais_livraison: 1000, commission: 0 }
 
@@ -58,6 +59,27 @@ describe('duRestaurantPourCommande', () => {
     expect(duRestaurantPourCommande({
       ...base, commission: 350, mode_paiement: 'mobile_money', zando_delivery_ref: 'ZD-1', frais_livraison_au_livreur: 1000,
     }).du).toBe(-350)
+  })
+})
+
+describe('aPayerAuRestaurantParLeLivreur', () => {
+  it('espèces : le livreur avance le prix des plats, pas la livraison', () => {
+    expect(aPayerAuRestaurantParLeLivreur({ ...base, mode_paiement: 'cash' })).toBe(3500)
+  })
+  it('espèces + solde : le restaurant touche quand même les plats entiers', () => {
+    expect(aPayerAuRestaurantParLeLivreur({ ...base, mode_paiement: 'cash', solde_utilise: 2000 })).toBe(3500)
+  })
+  it('Mobile Money : rien à avancer, le client a payé le restaurant', () => {
+    expect(aPayerAuRestaurantParLeLivreur({ ...base, mode_paiement: 'mobile_money', frais_livraison_au_livreur: 1000 })).toBe(0)
+  })
+  it('Mobile Money + solde : le livreur avance la part réglée avec le solde', () => {
+    expect(aPayerAuRestaurantParLeLivreur({ ...base, mode_paiement: 'mobile_money', solde_utilise: 2000, frais_livraison_au_livreur: 1000 })).toBe(2000)
+  })
+  it('la commission est retirée de ce que le livreur avance', () => {
+    expect(aPayerAuRestaurantParLeLivreur({ ...base, mode_paiement: 'cash', commission: 350 })).toBe(3150)
+  })
+  it('une fois payée par le livreur, la commande ne doit plus rien au restaurant', () => {
+    expect(duRestaurantPourCommande({ ...base, mode_paiement: 'cash', zando_delivery_ref: 'ZD-1', paye_par_livreur: 3500 }).du).toBe(0)
   })
 })
 

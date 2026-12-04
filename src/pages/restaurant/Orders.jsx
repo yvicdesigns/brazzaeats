@@ -63,6 +63,11 @@ function EtatZandoDelivery({ commande }) {
     return (
       <div className="flex flex-col gap-1.5">
         <p className="text-[13px] font-semibold text-gray-500">Livreur demandé à Zando Delivery — il confirmera la remise.</p>
+        {commande.paye_par_livreur > 0 && ['acceptée', 'en_préparation', 'prête'].includes(commande.statut) && (
+          <p className="text-[13px] font-bold text-amber-900 bg-amber-50 rounded-xl px-3 py-2">
+            💵 Le livreur vous paie <span className="tabular-nums">{formatCurrency(commande.paye_par_livreur)}</span> en espèces en prenant la commande. Donnez-lui le code seulement après avoir reçu l'argent.
+          </p>
+        )}
         {commande.zando_delivery_code_collecte && commande.statut === 'prête' && (
           <p className="text-[13px] font-bold text-brand-800 bg-brand-50 rounded-xl px-3 py-2">
             🔑 Code à donner au livreur : <span className="text-lg tabular-nums tracking-widest">{commande.zando_delivery_code_collecte}</span>

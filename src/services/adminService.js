@@ -742,7 +742,7 @@ export async function genererVersementsDuJour() {
   try {
     const { data: commandes, error: cmdErr } = await supabase
       .from('orders')
-      .select('id, restaurant_id, type, mode_paiement, montant_total, frais_livraison, solde_utilise, frais_livraison_au_livreur, zando_delivery_ref, commission, created_at')
+      .select('id, restaurant_id, type, mode_paiement, montant_total, frais_livraison, solde_utilise, frais_livraison_au_livreur, zando_delivery_ref, paye_par_livreur, commission, created_at')
       .eq('statut', 'livrée')
       .is('versement_id', null)
       .gte('created_at', DEBUT_DEPOTS_QUOTIDIENS)
