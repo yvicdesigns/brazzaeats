@@ -16,10 +16,15 @@ const ZANDO_DELIVERY_WEBHOOK_SECRET = Deno.env.get('ZANDO_DELIVERY_WEBHOOK_SECRE
 
 // Statuts Zando Delivery -> statut_commande Zandofood (DELIVERY_STATUSES, packages/domain).
 // Tout statut absent de cette table est ignoré (accusé réception, aucun changement).
-const STATUT_PAR_LIVRAISON: Record<string, string> = {
-  LIVREUR_ATTRIBUE: 'en_livraison',
-  EN_ROUTE_VERS_COLLECTE: 'en_livraison',
-  ARRIVE_AU_POINT_DE_COLLECTE: 'en_livraison',
+// Tant que le livreur n'a pas pris la commande (attribué, en route vers le restaurant, arrivé au
+// comptoir), le statut reste celui de la cuisine : sinon le client lisait « En route vers vous »
+// alors que son repas n'était pas prêt, et le restaurant perdait ses boutons « Commencer » /
+// « Marquer prête » ainsi que le code à donner au livreur. Ces étapes ne servent qu'à enregistrer
+// le lien de suivi.
+const STATUT_PAR_LIVRAISON: Record<string, string | null> = {
+  LIVREUR_ATTRIBUE: null,
+  EN_ROUTE_VERS_COLLECTE: null,
+  ARRIVE_AU_POINT_DE_COLLECTE: null,
   COLIS_RECUPERE: 'en_livraison',
   EN_LIVRAISON: 'en_livraison',
   ARRIVE_A_DESTINATION: 'en_livraison',
@@ -58,16 +63,25 @@ Deno.serve(async (req) => {
     if (event.type !== 'delivery.status_changed') return json({ ok: true, ignored: event.type })
 
     const { ref, to, trackingUrl } = event.data ?? {}
+    if (!ref || !(to in STATUT_PAR_LIVRAISON)) return json({ ok: true, ignored: to })
     const nouveauStatut = STATUT_PAR_LIVRAISON[to]
-    if (!ref || !nouveauStatut) return json({ ok: true, ignored: to })
+    const changements = {
+      ...(nouveauStatut ? { statut: nouveauStatut } : {}),
+      ...(trackingUrl ? { zando_delivery_tracking_url: trackingUrl } : {}),
+    }
+    if (Object.keys(changements).length === 0) return json({ ok: true, ignored: to })
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    const { error } = await supabase.from('orders')
-      .update({ statut: nouveauStatut, ...(trackingUrl ? { zando_delivery_tracking_url: trackingUrl } : {}) })
+    // `select` pour savoir si une commande a bien été trouvée : une mise à jour qui ne touche
+    // aucune ligne ne renvoie pas d'erreur, et la panne passerait inaperçue.
+    const { data, error } = await supabase.from('orders')
+      .update(changements)
       .eq('zando_delivery_ref', ref)
+      .select('id')
     if (error) return json({ error: error.message }, 500)
+    if (!data?.length) console.warn(`zando-delivery-webhook : aucune commande pour ${ref} (${to})`)
 
-    return json({ ok: true })
+    return json({ ok: true, updated: data?.length ?? 0 })
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 400)
   }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Phone, Loader2, MessageSquare, TriangleAlert, Check, LocateFixed } from 'lucide-react'
+import { ArrowLeft, Phone, Loader2, MessageSquare, TriangleAlert, Check, LocateFixed, KeyRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useRealtimeRow } from '@/hooks/useRealtime'
 import { supabase } from '@/supabase/client'
@@ -13,6 +13,7 @@ import Modal from '@/components/ui/Modal'
 import LivreurMap from '@/components/shared/LivreurMap'
 import CuisineEnDirect from '@/components/client/CuisineEnDirect'
 import { distanceKm } from '@/utils/geo'
+import { useSuiviZandoDelivery, statutSelonLivraison } from '@/hooks/useSuiviZandoDelivery'
 
 // Étapes ordonnées de la timeline (hors "annulée")
 const ETAPES = [
@@ -164,10 +165,35 @@ export default function Tracking() {
 
   useEffect(() => {
     if (update?.statut && details) {
-      setDetails(prev => ({ ...prev, statut: update.statut }))
+      setDetails(prev => ({
+        ...prev,
+        statut: update.statut,
+        // Le lien de suivi Zando Delivery arrive après la commande (quand un livreur est trouvé).
+        zando_delivery_tracking_url: update.zando_delivery_tracking_url ?? prev.zando_delivery_tracking_url,
+      }))
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [update?.statut])
+  }, [update?.statut, update?.zando_delivery_tracking_url])
+
+  // Filet de sécurité : si le temps réel ne passe pas (réseau mobile, app revenue de l'arrière-plan),
+  // on relit la commande toutes les 10 secondes tant qu'elle n'est pas terminée.
+  const statutBrut = details?.statut
+  useEffect(() => {
+    if (!id || !statutBrut || ['livrée', 'annulée'].includes(statutBrut)) return undefined
+    const minuterie = setInterval(async () => {
+      const { data } = await getOrderById(id)
+      if (data) setDetails(data)
+    }, 10000)
+    return () => clearInterval(minuterie)
+  }, [id, statutBrut])
+
+  // Livraison confiée à Zando Delivery : son suivi en direct fait foi (étape, livreur, code).
+  const { suivi: zd, injoignable: zdInjoignable } = useSuiviZandoDelivery(details?.zando_delivery_tracking_url)
+  useEffect(() => {
+    if (zd?.position?.lat != null && zd?.position?.lng != null) {
+      setLivreurPos({ lat: zd.position.lat, lng: zd.position.lng })
+    }
+  }, [zd?.position?.lat, zd?.position?.lng])
 
   // Position live du livreur — table `deliveries`, indépendante de `orders`
   useEffect(() => {
@@ -216,9 +242,15 @@ export default function Tracking() {
     )
   }
 
-  const livree      = details.statut === 'livrée'
-  const annulee     = details.statut === 'annulée'
-  const enLivraison = details.statut === 'en_livraison'
+  // Étape affichée. Avec Zando Delivery : tant que le livreur n'a pas pris la commande, c'est
+  // l'avancement de la cuisine qui compte ; ensuite c'est l'étape réelle de la livraison.
+  const livreurVersRestaurant = ['RIDER_ASSIGNED', 'AT_PICKUP'].includes(zd?.status)
+  const statut = statutSelonLivraison(zd?.status)
+    ?? (livreurVersRestaurant && details.statut === 'en_livraison' ? 'en_préparation' : details.statut)
+  const livree      = statut === 'livrée'
+  const annulee     = statut === 'annulée'
+  const enLivraison = statut === 'en_livraison'
+  const prenomLivreurZd = zd?.rider?.firstName ?? null
   const refCourte   = details.id.slice(0, 8).toUpperCase()
   const afficherCarte = details.type === 'livraison' && !annulee && (restaurantPos || destinationPos)
 
@@ -236,13 +268,17 @@ export default function Tracking() {
   const photoPlat = (details.order_items ?? [])
     .map(oi => oi.menu_item?.image_url)
     .find(Boolean) ?? null
-  const enPreparationVisible = ['acceptée', 'en_préparation'].includes(details.statut)
+  const enPreparationVisible = ['acceptée', 'en_préparation'].includes(statut)
 
   // ETA dynamique : distance réelle livreur→domicile si on a une position live,
   // sinon estimation basée sur le temps de préparation.
   let etaLabel = heurePrevue.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   let etaSous = `Arrivée est. vers`
-  if (enLivraison && livreurPos && destinationPos) {
+  if (enLivraison && zd?.eta?.seconds != null) {
+    const minutes = Math.max(1, Math.round(zd.eta.seconds / 60))
+    etaLabel = zd.status === 'AT_DROPOFF' ? 'Arrivé' : minutes <= 1 ? '< 1 min' : `${minutes} min`
+    etaSous = zd.status === 'AT_DROPOFF' ? 'Le livreur est là' : 'Arrivée estimée dans'
+  } else if (enLivraison && livreurPos && destinationPos) {
     const km = distanceKm(livreurPos, destinationPos)
     const minutes = Math.max(1, Math.round((km / 22) * 60)) // ~22 km/h en ville
     etaLabel = minutes <= 1 ? '< 1 min' : `${minutes} min`
@@ -251,16 +287,20 @@ export default function Tracking() {
 
   const statusTitle = annulee ? 'Commande annulée'
     : livree ? 'Commande livrée 🎉'
+    : zd?.status === 'AT_DROPOFF' ? 'Votre livreur est arrivé'
     : enLivraison ? 'Votre commande est en route'
-    : details.statut === 'prête' ? 'Récupération en cours'
-    : details.statut === 'en_préparation' ? 'En préparation'
-    : details.statut === 'acceptée' ? 'Commande acceptée'
+    : statut === 'prête' ? 'Récupération en cours'
+    : statut === 'en_préparation' ? 'En préparation'
+    : statut === 'acceptée' ? 'Commande acceptée'
     : 'Commande envoyée'
 
   const statusSub = annulee
     ? (details.motif_refus ? `Motif du restaurant : ${details.motif_refus}` : 'Contactez le support si besoin')
     : livree ? "Bon appétit ! N'oubliez pas de laisser un avis"
     : details.livreur ? `${details.livreur.nom.split(' ')[0]} s'occupe de votre commande`
+    : prenomLivreurZd && zd.status === 'AT_PICKUP' ? `${prenomLivreurZd} est au restaurant`
+    : prenomLivreurZd && livreurVersRestaurant ? `${prenomLivreurZd} va chercher votre commande`
+    : prenomLivreurZd ? `${prenomLivreurZd} vous apporte votre commande`
     : `${estLivraison ? 'Livraison' : 'Retrait'} · ${details.restaurant?.nom ?? ''}`
 
   return (
@@ -329,7 +369,7 @@ export default function Tracking() {
         )}
 
         {/* « J'ai reçu ma commande » : le client confirme lui-même la remise */}
-        {estLivraison && ['prête', 'en_livraison', 'livrée'].includes(details.statut) && (
+        {estLivraison && ['prête', 'en_livraison', 'livrée'].includes(statut) && (
           details.recue_confirmee_at ? (
             <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-brand-50 text-brand-700 py-2.5 text-sm font-bold">
               <Check className="w-4 h-4" /> Réception confirmée — merci !
@@ -348,22 +388,33 @@ export default function Tracking() {
           )
         )}
 
-        {/* Livraison confiée à Zando Delivery : son propre suivi en direct fait foi. */}
-        {details.zando_delivery_tracking_url && !['livrée', 'annulée'].includes(details.statut) && (
-          <p className="mt-3 text-sm font-semibold text-purple-800 bg-purple-50 rounded-xl px-3 py-2">
-            🔑 Le livreur vous demandera un code de réception à 4 chiffres : il est affiché sur la page ci-dessous. Ne le donnez qu'au livreur, en main propre.
+        {/* Livraison confiée à Zando Delivery : le code de réception s'affiche ici même. */}
+        {zd?.receptionCode && !livree && !annulee && (
+          <div className="mt-3 rounded-2xl bg-brand-50 border border-brand-200 px-4 py-3 text-center">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700 flex items-center justify-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5" /> Votre code de réception
+            </p>
+            <p className="mt-1 font-black text-4xl text-brand-800 tabular-nums tracking-[0.3em] pl-[0.3em]">{zd.receptionCode}</p>
+            <p className="mt-1 text-[12px] text-gray-600">Donnez-le au livreur en main propre, à la remise de la commande.</p>
+          </div>
+        )}
+        {details.zando_delivery_tracking_url && !zd?.receptionCode && !livree && !annulee && !zdInjoignable && (
+          <p className="mt-3 text-[13px] font-semibold text-brand-800 bg-brand-50 rounded-xl px-3 py-2 flex items-start gap-2">
+            <KeyRound className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>Un code de réception à 4 chiffres s'affichera ici dès que le livreur aura pris votre commande. Il vous le demandera à la remise.</span>
           </p>
         )}
-        {details.zando_delivery_tracking_url && (
+        {/* Secours : si le suivi en direct ne répond pas, la page de Zando Delivery reste accessible. */}
+        {details.zando_delivery_tracking_url && zdInjoignable && !zd && !livree && !annulee && (
           <a
             href={details.zando_delivery_tracking_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-3 flex items-center justify-center gap-2 bg-purple-50 border border-purple-200
-                       text-purple-700 rounded-xl py-2.5 text-sm font-bold hover:bg-purple-100 transition-colors"
+            className="mt-3 flex items-center justify-center gap-2 bg-brand-50 border border-brand-200
+                       text-brand-700 rounded-xl py-2.5 text-sm font-bold"
           >
             <LocateFixed className="w-4 h-4" />
-            Voir mon code et suivre le livreur (Zando Delivery)
+            Voir mon code et suivre le livreur
           </a>
         )}
 
@@ -384,6 +435,20 @@ export default function Tracking() {
           >
             {dejaSignale ? 'Signalement envoyé ✓' : 'Un souci avec cette commande ?'}
           </button>
+        )}
+
+        {/* ── Livreur Zando Delivery (pas de compte livreur Zandofood) ── */}
+        {!details.livreur && prenomLivreurZd && !annulee && !livree && (
+          <div className="mt-4 flex items-center gap-3 bg-gray-50 rounded-2xl p-3">
+            <div className="w-11 h-11 rounded-full bg-gradient-to-br from-brand-500 to-brand-700
+                            text-white grid place-items-center font-bold text-sm shrink-0 shadow-sm">
+              {prenomLivreurZd.slice(0, 1).toUpperCase()}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-[13.5px] text-gray-900 truncate">{prenomLivreurZd}</p>
+              <p className="text-xs text-gray-500">🛵 Votre livreur · Zando Delivery</p>
+            </div>
+          </div>
         )}
 
         {/* ── Fiche livreur ─────────────────────────────── */}
@@ -424,7 +489,7 @@ export default function Tracking() {
         {/* ── Timeline ──────────────────────────────────── */}
         {!annulee ? (
           <div className="mt-5 pt-5 border-t border-gray-100">
-            <Timeline statutActuel={details.statut} />
+            <Timeline statutActuel={statut} />
           </div>
         ) : (
           <div className="mt-4 bg-red-50 border border-red-200 rounded-xl p-4 text-center">
