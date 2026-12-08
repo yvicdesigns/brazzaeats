@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Phone, Loader2, MessageSquare, TriangleAlert, Check, LocateFixed, KeyRound } from 'lucide-react'
+import { ArrowLeft, Phone, Loader2, MessageSquare, TriangleAlert, Check, LocateFixed, KeyRound, Bike } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useRealtimeRow } from '@/hooks/useRealtime'
 import { supabase } from '@/supabase/client'
@@ -435,6 +435,14 @@ export default function Tracking() {
           >
             {dejaSignale ? 'Signalement envoyé ✓' : 'Un souci avec cette commande ?'}
           </button>
+        )}
+
+        {/* Regroupement : le livreur dépose d'abord une autre commande du même restaurant. */}
+        {zd?.deliveriesBefore > 0 && !livree && !annulee && (
+          <p className="mt-3 text-[13px] font-semibold text-gray-700 bg-gray-50 rounded-xl px-3 py-2 flex items-start gap-2">
+            <Bike className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>Votre livreur dépose d'abord une autre commande sur son chemin, puis vient chez vous.</span>
+          </p>
         )}
 
         {/* ── Livreur Zando Delivery (pas de compte livreur Zandofood) ── */}
