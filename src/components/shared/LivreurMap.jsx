@@ -49,6 +49,9 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
   const markersRef = useRef({ restaurant: null, destination: null, livreur: null })
   const animRef = useRef({ from: null, to: null, start: 0, raf: null })
   const [ready, setReady] = useState(false)
+  // Dès que le client déplace ou zoome la carte lui-même, on arrête de la recadrer à chaque
+  // nouvelle position du livreur (son zoom était annulé). Le bouton « Recentrer » reprend le suivi.
+  const libreRef = useRef(false)
 
   // Init carte une seule fois
   useEffect(() => {
@@ -62,6 +65,15 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
     }).addTo(map)
+
+    // Gestes de l'utilisateur uniquement (les recadrages faits par le code ne déclenchent pas ces
+    // événements du conteneur).
+    const liberer = () => { libreRef.current = true }
+    map.on('dragstart', liberer)
+    const el = map.getContainer()
+    el.addEventListener('wheel', liberer, { passive: true })
+    el.addEventListener('touchstart', liberer, { passive: true })
+    el.addEventListener('dblclick', liberer)
 
     mapRef.current = map
     setReady(true)
@@ -103,7 +115,7 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
         if (!coords) return
         const latlngs = coords.map(([lng, lat]) => [lat, lng])
         L.polyline(latlngs, { color: '#0B6E4F', weight: 5, opacity: .85, lineCap: 'round' }).addTo(map)
-        map.fitBounds(latlngs, { padding: [40, 40] })
+        if (!libreRef.current) map.fitBounds(latlngs, { padding: [40, 40] })
       })
       .catch(() => {
         // Pas grave — la carte reste utilisable sans le tracé indicatif.
@@ -146,7 +158,7 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
       if (t < 1) animRef.current.raf = requestAnimationFrame(step)
     }
     animRef.current.raf = requestAnimationFrame(step)
-    recenter()
+    if (!libreRef.current) recenter()
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, livreurPos?.lat, livreurPos?.lng])
@@ -160,6 +172,9 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
       map.flyToBounds([[l.lat, l.lng], [d.lat, d.lng]], { padding: [60, 60], maxZoom: 16, duration: 1.1 })
     } else if (l) {
       map.flyTo(l, 15, { duration: 1.1 })
+    } else if (restaurantPos && d) {
+      // Pas encore de livreur sur la carte : on revient à la vue d'ensemble restaurant → adresse.
+      map.flyToBounds([[restaurantPos.lat, restaurantPos.lng], [d.lat, d.lng]], { padding: [40, 40], duration: 0.8 })
     }
   }
 
@@ -167,7 +182,7 @@ export default function LivreurMap({ restaurantPos, destinationPos, livreurPos, 
     <div className={`relative ${className}`}>
       <div ref={containerRef} className="absolute inset-0" />
       <button
-        onClick={recenter}
+        onClick={() => { libreRef.current = false; recenter() }}
         className="absolute bottom-3 right-3 z-[400] w-9 h-9 rounded-full bg-white shadow-card
                    flex items-center justify-center text-brand-600"
         aria-label="Recentrer la carte"
