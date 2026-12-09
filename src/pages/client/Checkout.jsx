@@ -273,6 +273,8 @@ export default function Checkout() {
   // Prix réel de la course quand le restaurant est livré par Zando Delivery (selon la distance) :
   // null = forfait habituel ; { frais } ; { indisponible } ; 'calcul' pendant la demande.
   const [fraisZando,     setFraisZando]     = useState(null)
+  // Livraison directe (option payante de Zando Delivery) : le livreur ne transporte que cette commande.
+  const [livraisonDirecte, setLivraisonDirecte] = useState(false)
 
   const type         = watch('type')
   const quartier     = watch('quartier')
@@ -324,7 +326,11 @@ export default function Checkout() {
   const calculFraisEnCours    = fraisZando === 'calcul'
   const livraisonIndisponible = type === 'livraison' && fraisZando?.indisponible === true
   const fraisDeBase           = typeof fraisZando?.frais === 'number' ? fraisZando.frais : TARIFS.FRAIS_LIVRAISON_BASE
-  const fraisLivraison    = type === 'retrait' ? 0 : (livraisonGratuite ? 0 : fraisDeBase)
+  // Proposée seulement quand Zando Delivery livre et en donne le prix ; pas avec une livraison offerte.
+  const supplementDirect      = (type === 'livraison' && !livraisonGratuite && typeof fraisZando?.frais === 'number')
+    ? (fraisZando.supplementDirect ?? null) : null
+  const directChoisie         = livraisonDirecte && supplementDirect !== null
+  const fraisLivraison    = type === 'retrait' ? 0 : (livraisonGratuite ? 0 : fraisDeBase + (directChoisie ? supplementDirect : 0))
   const remise            = promoApplied?.remise ?? 0
 
   // Remise fidélité (Or = 5%, Platine = 10%)
@@ -538,6 +544,7 @@ export default function Checkout() {
       adresseLivraison,
       notes:            donnees.notes?.trim() || null,
       fraisLivraison,
+      livraisonDirecte: directChoisie,
       // Livré par Zando Delivery et payé par Mobile Money : on écrit toujours la part à remettre
       // au livreur, même 0 (Zandofood paie alors la course). Sinon rien.
       fraisLivraisonAuLivreur: (donnees.type === 'livraison' && donnees.modePaiement === 'mobile_money' && typeof fraisZando?.frais === 'number') ? courseAuLivreur : null,
@@ -876,6 +883,32 @@ export default function Checkout() {
             <p className="text-xs text-gray-400">
               Calculés selon la distance{fraisZando.distanceKm ? ` (${String(fraisZando.distanceKm).replace('.', ',')} km)` : ''}.
             </p>
+          )}
+          {supplementDirect !== null && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-gray-800">
+                  Livraison directe (+{formatCurrency(supplementDirect)})
+                </p>
+                <p className="text-xs text-gray-500">
+                  Votre livreur ne transporte que votre commande, sans autre arrêt en chemin.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={directChoisie}
+                aria-label="Livraison directe"
+                onClick={() => setLivraisonDirecte(v => !v)}
+                className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${
+                  directChoisie ? 'bg-green-500' : 'bg-gray-200'
+                }`}
+              >
+                <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                  directChoisie ? 'translate-x-6' : 'translate-x-0.5'
+                }`} />
+              </button>
+            </div>
           )}
           {livraisonIndisponible && (
             <p className="text-sm text-red-600 font-medium">

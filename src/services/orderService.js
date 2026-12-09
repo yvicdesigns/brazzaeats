@@ -31,7 +31,10 @@ export async function uploadPaymentProof(file, clientId) {
  * entre le restaurant et le client. Renvoie `null` quand le forfait habituel s'applique (restaurant
  * livré autrement, prix momentanément indisponible, adresse incomplète) — l'app garde alors le forfait.
  *
- * @returns {Promise<null | { frais: number, distanceKm: number|null } | { indisponible: true, raison: string }>}
+ * `supplementDirect` : prix de l'option « livraison directe » (le livreur ne transporte que cette
+ * commande), donné par Zando Delivery ; null quand l'option n'est pas vendue.
+ *
+ * @returns {Promise<null | { frais: number, distanceKm: number|null, supplementDirect: number|null } | { indisponible: true, raison: string }>}
  */
 export async function getFraisZandoDelivery(restaurantId, { position = null, quartier = null } = {}) {
   if (!restaurantId || (!position && !quartier)) return null
@@ -46,7 +49,11 @@ export async function getFraisZandoDelivery(restaurantId, { position = null, qua
     if (error || data?.mode !== 'zando_delivery') return null
     if (data.indisponible) return { indisponible: true, raison: data.raison ?? 'Livraison indisponible à cette adresse.' }
     if (typeof data.frais !== 'number') return null
-    return { frais: data.frais, distanceKm: data.distanceKm ?? null }
+    return {
+      frais: data.frais,
+      distanceKm: data.distanceKm ?? null,
+      supplementDirect: typeof data.supplementDirect === 'number' && data.supplementDirect > 0 ? data.supplementDirect : null,
+    }
   } catch {
     return null
   }
@@ -71,6 +78,7 @@ export async function createOrder({
   adresseLivraison = null,
   notes           = null,
   fraisLivraison  = 1000,
+  livraisonDirecte = false, // Zando Delivery : option payante, supplément déjà compris dans fraisLivraison
   fraisLivraisonAuLivreur = null, // Zando Delivery + Mobile Money : part de la livraison remise en espèces au livreur (0 = rien)
   remise          = 0,
   soldeUtilise    = 0,  // montant du solde Zandofood utilisé
@@ -113,6 +121,7 @@ export async function createOrder({
         notes,
         // Part déjà réglée avec le solde : le livreur ne doit pas la réclamer (montant_total reste complet).
         ...(soldeUtilise > 0 ? { solde_utilise: Math.round(soldeUtilise) } : {}),
+        ...(type === 'livraison' && livraisonDirecte && fraisReels > 0 ? { livraison_directe: true } : {}),
         // null = non concerné ; 0 = rien à remettre au livreur (Zandofood paie la course) ; >0 = à remettre.
         ...(type === 'livraison' && modePaiement === 'mobile_money' && fraisLivraisonAuLivreur !== null && fraisLivraisonAuLivreur >= 0
           ? { frais_livraison_au_livreur: fraisLivraisonAuLivreur }

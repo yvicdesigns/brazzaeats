@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, commission, zando_delivery_ref')
+      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, commission, zando_delivery_ref, livraison_directe')
       .eq('id', order_id)
       .single()
     if (orderErr || !order) return json({ error: 'Commande introuvable' }, 404)
@@ -135,6 +135,9 @@ Deno.serve(async (req) => {
         vehicleCode: 'MOTO',
         pickup: { lat: restaurant.latitude, lng: restaurant.longitude },
         dropoff: { lat: dropoff.latitude, lng: dropoff.longitude },
+        // Livraison directe choisie (et payée) par le client : le livreur ne portera que cette
+        // commande. Le supplément est déjà dans frais_livraison, donc dans le total du client.
+        ...(order.livraison_directe ? { direct: true } : {}),
       }),
     })
     if (!quoteRes.ok) return await echec(`Zando Delivery a refusé le devis (erreur ${quoteRes.status})`, 502)

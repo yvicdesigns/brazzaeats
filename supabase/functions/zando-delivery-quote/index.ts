@@ -4,7 +4,8 @@
 //
 // Réponses (toujours HTTP 200, l'app décide quoi afficher) :
 //   { mode: 'autre' }                              → restaurant non livré par Zando Delivery : forfait habituel
-//   { mode: 'zando_delivery', frais, distanceKm }  → prix de la course en FCFA
+//   { mode: 'zando_delivery', frais, distanceKm, supplementDirect }  → prix de la course en FCFA ;
+//        supplementDirect = prix de l'option « livraison directe » chez Zando Delivery, ou null
 //   { mode: 'zando_delivery', indisponible: true, raison } → Zando Delivery ne livre pas à cette adresse
 //   { mode: 'zando_delivery', erreur }             → prix momentanément indisponible : forfait habituel
 //
@@ -74,7 +75,15 @@ Deno.serve(async (req) => {
     if (!res.ok || !Number.isFinite(frais)) {
       return json({ mode: 'zando_delivery', erreur: `Prix de la course indisponible (erreur ${res.status})` })
     }
-    return json({ mode: 'zando_delivery', frais, distanceKm: quote.distanceKm ?? null, positionPrecise: dropoff.gps })
+    // Option « livraison directe » : le prix vient de Zando Delivery, l'app ne l'invente pas.
+    const supplement = Number(quote?.directOption?.amount)
+    return json({
+      mode: 'zando_delivery',
+      frais,
+      distanceKm: quote.distanceKm ?? null,
+      positionPrecise: dropoff.gps,
+      supplementDirect: Number.isFinite(supplement) && supplement > 0 ? supplement : null,
+    })
   } catch (err) {
     return json({ mode: 'zando_delivery', erreur: err instanceof Error ? err.message : String(err) })
   }

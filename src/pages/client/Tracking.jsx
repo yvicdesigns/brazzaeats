@@ -445,6 +445,14 @@ export default function Tracking() {
           </p>
         )}
 
+        {/* Livraison directe payée par le client : son livreur ne porte que sa commande. */}
+        {zd?.direct === true && !livree && !annulee && (
+          <p className="mt-3 text-[13px] font-semibold text-gray-700 bg-gray-50 rounded-xl px-3 py-2 flex items-start gap-2">
+            <Bike className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>Livraison directe : votre livreur ne transporte que votre commande.</span>
+          </p>
+        )}
+
         {/* ── Livreur Zando Delivery (pas de compte livreur Zandofood) ── */}
         {!details.livreur && prenomLivreurZd && !annulee && !livree && (
           <div className="mt-4 flex items-center gap-3 bg-gray-50 rounded-2xl p-3">
