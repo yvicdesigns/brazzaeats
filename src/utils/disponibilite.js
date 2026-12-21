@@ -36,7 +36,10 @@ function toMinutes(hhmm) {
  * message précis ("Rupture de stock") plutôt que le générique "Non disponible".
  */
 export function isRuptureStock(item) {
-  return item.stock_quantite !== null && item.stock_quantite !== undefined && item.stock_quantite <= 0
+  const compteurEpuise = item.stock_quantite !== null && item.stock_quantite !== undefined && item.stock_quantite <= 0
+  // Plat relié à une recette : plus assez d'ingrédients pour en préparer un seul
+  const recetteEpuisee = item.portions_possibles !== null && item.portions_possibles !== undefined && item.portions_possibles <= 0
+  return compteurEpuise || recetteEpuisee
 }
 
 export function isItemDisponibleMaintenant(item) {

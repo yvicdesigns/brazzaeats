@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Home, ClipboardList, UtensilsCrossed, LineChart, Menu as IconeMenu, Tag, Star, Users, Settings, LogOut, X } from 'lucide-react'
+import { Home, ClipboardList, UtensilsCrossed, LineChart, Menu as IconeMenu, Tag, Star, Users, Settings, Package, LogOut, X } from 'lucide-react'
 import { useMyRestaurant } from '@/hooks/useMyRestaurant'
 import { useRestaurantPendingCount } from '@/hooks/useRestaurantPendingCount'
 import { useRestaurantNotifications } from '@/hooks/useRestaurantNotifications'
@@ -23,6 +23,7 @@ const NAV_PRINCIPALE = [
 
 // Rangés dans « Plus » sur téléphone et tablette
 const NAV_SECONDAIRE = [
+  { to: '/restaurant/stock',   label: 'Stock',      Icon: Package  },
   { to: '/restaurant/promos',  label: 'Promotions', Icon: Tag      },
   { to: '/restaurant/avis',    label: 'Avis',       Icon: Star     },
   { to: '/restaurant/clients', label: 'Clients',    Icon: Users    },

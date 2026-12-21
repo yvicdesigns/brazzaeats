@@ -11,6 +11,11 @@ describe('isRuptureStock', () => {
     expect(isRuptureStock({ stock_quantite: 0 })).toBe(true)
   })
 
+  it('true quand la recette n\'a plus d\'ingrédients (portions_possibles à 0)', () => {
+    expect(isRuptureStock({ stock_quantite: null, portions_possibles: 0 })).toBe(true)
+    expect(isRuptureStock({ portions_possibles: 3 })).toBe(false)
+  })
+
   it('false quand le stock suivi est positif', () => {
     expect(isRuptureStock({ stock_quantite: 5 })).toBe(false)
   })

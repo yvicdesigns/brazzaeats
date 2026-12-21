@@ -10,7 +10,7 @@ import {
   getMenuItems, createMenuItem, updateMenuItem, deleteMenuItem, uploadMenuItemImage,
 } from '@/services/menuService'
 import { formatCurrency } from '@/utils/formatCurrency'
-import { JOURS_SEMAINE, labelHoraires } from '@/utils/disponibilite'
+import { JOURS_SEMAINE, labelHoraires, isRuptureStock } from '@/utils/disponibilite'
 
 // ── Utilitaire classes ─────────────────────────────────────
 function cls(...c) { return c.filter(Boolean).join(' ') }
@@ -777,7 +777,7 @@ export default function Menu() {
             </h2>
             <ul>
               {articles.map(item => {
-                const enRupture = !item.disponible || (item.stock_quantite != null && item.stock_quantite <= 0)
+                const enRupture = !item.disponible || isRuptureStock(item)
                 const details = [
                   item.variantes?.length ? `${item.variantes.length} tailles` : null,
                   item.temps_preparation ? `${item.temps_preparation} min` : null,
