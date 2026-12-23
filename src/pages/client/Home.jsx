@@ -10,7 +10,7 @@ import { contacterSupport } from '@/utils/whatsappMessage'
 import { useVille } from '@/hooks/useVille'
 import SelectVille from './SelectVille'
 import { VILLES_CONGO } from '@/utils/constants'
-import { lireCache, ecrireCache } from '@/utils/cacheMemoire'
+import { lireCache, ecrireCache, lireCacheDurable, ecrireCacheDurable } from '@/utils/cacheMemoire'
 
 const JOURS_NOUVEAU = 14
 
@@ -200,8 +200,10 @@ function VilleVide({ ville, onChangerVille }) {
 // ── Composant principal ────────────────────────────────────
 export default function Home() {
   const { ville, setVille, effacerVille } = useVille()
-  const [tous,        setTous]        = useState([])
-  const [loading,     setLoading]     = useState(true)
+  // Dès le premier affichage : la dernière liste connue (même après fermeture de l'app)
+  const listeConnue = ville ? (lireCache(`restaurants:${ville}`) ?? lireCacheDurable(`restaurants:${ville}`)) : undefined
+  const [tous,        setTous]        = useState(listeConnue ?? [])
+  const [loading,     setLoading]     = useState(!listeConnue)
   const [isOffline,   setIsOffline]   = useState(!navigator.onLine)
 
   // Filtres
@@ -252,7 +254,7 @@ export default function Home() {
     let cancelled = false
     const cle = `restaurants:${ville}`
 
-    const enCache = lireCache(cle)
+    const enCache = lireCache(cle) ?? lireCacheDurable(cle)
     if (enCache) {
       setTous(enCache)
       setLoading(false)
@@ -268,6 +270,7 @@ export default function Home() {
       } else {
         setTous(data ?? [])
         ecrireCache(cle, data ?? [])
+        ecrireCacheDurable(cle, data ?? [])
       }
       setLoading(false)
     }

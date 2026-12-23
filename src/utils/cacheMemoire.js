@@ -15,6 +15,34 @@ export function ecrireCache(cle, data) {
   _cache.set(cle, { data, horodatage: Date.now() })
 }
 
+// ------------------------------------------------------------
+// Variante gardée sur le téléphone (localStorage) : survit à la fermeture de
+// l'app. À l'ouverture, on affiche tout de suite la dernière liste connue au
+// lieu d'un écran vide, le temps que le réseau (souvent lent) réponde.
+// ------------------------------------------------------------
+const PREFIXE = 'zf-cache:'
+const DUREE_MAX_MS = 7 * 24 * 3600 * 1000 // au-delà, trop ancien pour être montré
+
+export function lireCacheDurable(cle) {
+  try {
+    const brut = localStorage.getItem(PREFIXE + cle)
+    if (!brut) return undefined
+    const { data, horodatage } = JSON.parse(brut)
+    if (Date.now() - horodatage > DUREE_MAX_MS) return undefined
+    return data
+  } catch {
+    return undefined
+  }
+}
+
+export function ecrireCacheDurable(cle, data) {
+  try {
+    localStorage.setItem(PREFIXE + cle, JSON.stringify({ data, horodatage: Date.now() }))
+  } catch {
+    // Stockage plein ou indisponible : sans gravité, on rechargera depuis le réseau
+  }
+}
+
 /**
  * @returns {boolean} true si rien en cache, ou si plus vieux que maxAgeMs
  */
