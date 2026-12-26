@@ -24,6 +24,29 @@ function estErreurSessionInvalide(err) {
     || msg.includes('token is expired')
 }
 
+// ── Profil gardé sur le téléphone ─────────────────────────────
+// Au démarrage, l'app s'affiche tout de suite avec le compte et le profil
+// connus, puis les revérifie en arrière-plan. Avant, elle attendait le
+// réseau (jusqu'à ~40 s sur réseau lent) derrière un écran de chargement.
+const CLE_PROFIL = 'zf-profil'
+
+function lireProfilGarde() {
+  try { return JSON.parse(localStorage.getItem(CLE_PROFIL) || 'null') } catch { return null }
+}
+function garderProfil(profile) {
+  try {
+    if (profile) localStorage.setItem(CLE_PROFIL, JSON.stringify(profile))
+    else localStorage.removeItem(CLE_PROFIL)
+  } catch { /* stockage indisponible : sans gravité */ }
+}
+// Utilisateur de la session enregistrée par Supabase, lu sans aucun appel réseau
+function lireUtilisateurGarde() {
+  try {
+    const brut = localStorage.getItem(supabase.auth.storageKey)
+    return brut ? JSON.parse(brut)?.user ?? null : null
+  } catch { return null }
+}
+
 const useAuthStore = create((set, get) => ({
   // ── État ────────────────────────────────────────────────
   session:  null,   // Session Supabase brute
@@ -71,7 +94,8 @@ const useAuthStore = create((set, get) => ({
       if (attempt > 0) await new Promise(r => setTimeout(r, 600))
       try {
         const { data, error } = await avecDelaiMax(
-          supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+          supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+          8000
         )
 
         if (error) {
@@ -82,6 +106,7 @@ const useAuthStore = create((set, get) => ({
             // connexion plutôt que vers "Accès refusé", qui donnerait à
             // tort l'impression d'un problème de permissions.
             await supabase.auth.signOut().catch(() => {})
+            garderProfil(null)
             set({ session: null, user: null, profile: null, role: null, profileError: false })
             return
           }
@@ -90,7 +115,7 @@ const useAuthStore = create((set, get) => ({
           // suite, comme pour le cas "pas encore de ligne" ci-dessous.
           continue
         }
-        if (data) { set({ profile: data, role: data.role, profileError: false }); return }
+        if (data) { set({ profile: data, role: data.role, profileError: false }); garderProfil(data); return }
       } catch (err) {
         console.error('[useAuth] Erreur profil :', err.message)
         continue
@@ -182,6 +207,7 @@ const useAuthStore = create((set, get) => ({
   // ── Déconnexion ──────────────────────────────────────────
   logout: async () => {
     await supabase.auth.signOut()
+    garderProfil(null)
     set({ session: null, user: null, profile: null, role: null, error: null, profileError: false })
   },
   // Réinitialisation du mot de passe : pas de flux en libre-service — la
@@ -237,7 +263,15 @@ async function bootstrapAuth() {
     _subscription = null
   }
 
-  // 1. Charger la session existante depuis localStorage
+  // 0. Affichage immédiat : compte et profil gardés sur le téléphone, sans réseau
+  const userGarde = lireUtilisateurGarde()
+  const profilGarde = lireProfilGarde()
+  const affichageImmediat = !!(userGarde && profilGarde && profilGarde.id === userGarde.id)
+  if (affichageImmediat) {
+    useAuthStore.setState({ user: userGarde, profile: profilGarde, role: profilGarde.role, loading: false })
+  }
+
+  // 1. Vérifier la session (peut demander le réseau si le jeton doit être renouvelé)
   let session = null, error = null
   try {
     ;({ data: { session }, error } = await avecDelaiMax(supabase.auth.getSession()))
@@ -245,8 +279,12 @@ async function bootstrapAuth() {
     error = err
   }
 
-  if (error || !session) {
-    useAuthStore.setState({ loading: false })
+  if (error && affichageImmediat) {
+    // Réseau trop lent ou coupé : on garde l'affichage immédiat, la session sera
+    // revalidée par onAuthStateChange dès que le réseau répond.
+  } else if (error || !session) {
+    if (!session) garderProfil(null)
+    useAuthStore.setState({ session: null, user: null, profile: null, role: null, loading: false })
   } else {
     useAuthStore.setState({ session, user: session.user })
     await useAuthStore.getState()._fetchProfile(session.user.id)

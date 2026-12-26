@@ -1,8 +1,5 @@
-// Anime le logo à chaque démarrage complet de l'app (JS rechargé depuis
-// zéro) — c'est-à-dire chaque fois que l'utilisateur rouvre l'app après
-// l'avoir fermée pour de bon (pas juste mise en arrière-plan : dans ce cas
-// le WebView reste en mémoire et ce composant ne se remonte pas, donc
-// l'animation ne rejoue pas, ce qui est le comportement voulu).
+// Anime le logo à la toute première ouverture de l'app sur ce téléphone.
+// Les ouvertures suivantes retirent l'écran de démarrage tout de suite.
 //
 // Le splash natif (fond blanc, voir capacitor.config.ts : launchAutoHide
 // false) reste affiché tant qu'on ne le masque pas nous-mêmes ici — et on ne
@@ -17,8 +14,22 @@ import { SplashScreen } from '@capacitor/splash-screen'
 import { Lottie } from 'lottie-react'
 import splashAnimation from '@/assets/zando_food_splash.json'
 
+// L'animation ne se joue qu'à la toute première ouverture : ensuite, l'app
+// s'ouvre directement (chaque seconde compte sur un téléphone d'entrée de gamme).
+const CLE_INTRO_VUE = 'zf-intro-vue'
+function introDejaVue() {
+  try { return localStorage.getItem(CLE_INTRO_VUE) === '1' } catch { return false }
+}
+
 export default function FirstLaunchIntro({ children }) {
-  const [afficherIntro, setAfficherIntro] = useState(true)
+  const [afficherIntro, setAfficherIntro] = useState(() => !introDejaVue())
+
+  // Intro déjà vue : on retire tout de suite l'écran de démarrage natif
+  useEffect(() => {
+    if (afficherIntro) return
+    try { SplashScreen.hide() } catch { /* plateforme web */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const lottieRef = useRef(null)
   const splashMasque = useRef(false)
 
@@ -50,6 +61,7 @@ export default function FirstLaunchIntro({ children }) {
 
   function terminerIntro() {
     masquerSplashNatif()
+    try { localStorage.setItem(CLE_INTRO_VUE, '1') } catch { /* sans gravité */ }
     setAfficherIntro(false)
   }
 
