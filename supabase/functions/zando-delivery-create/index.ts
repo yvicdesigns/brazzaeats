@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, commission, zando_delivery_ref, livraison_directe')
+      .select('id, statut, type, adresse_livraison, client_id, restaurant_id, montant_total, solde_utilise, frais_livraison, mode_paiement, frais_livraison_au_livreur, commission, zando_delivery_ref, livraison_directe')
       .eq('id', order_id)
       .single()
     if (orderErr || !order) return json({ error: 'Commande introuvable' }, 404)
@@ -91,6 +91,35 @@ Deno.serve(async (req) => {
     orderIdPourErreur = order.id
     if (order.type !== 'livraison') return json({ skipped: 'Commande sans livraison (retrait/comptoir) — pas besoin de Zando Delivery' })
     if (order.zando_delivery_ref) return json({ skipped: 'Livraison déjà créée pour cette commande' })
+
+    // Commande arrivée mais pas encore prête (décision du 27 décembre 2026) : Zando Delivery est
+    // seulement PRÉVENU, pour que le livreur puisse déjà s'approcher du restaurant. Le quartier
+    // seul est transmis, rien du client. La livraison reste créée plus bas, quand la commande est
+    // prête. Un refus de Zando n'est jamais noté sur la commande et ne bloque rien.
+    const AVANT_PRETE = ['en_attente', 'acceptée', 'en_préparation']
+    const ABANDONNEE = ['annulée', 'refusée']
+    if (AVANT_PRETE.includes(order.statut) || ABANDONNEE.includes(order.statut)) {
+      const [{ data: resto }, { data: reglages }] = await Promise.all([
+        supabase.from('restaurants').select('mode_livraison').eq('id', order.restaurant_id).single(),
+        supabase.from('platform_settings').select('mode_livraison').eq('id', 1).single(),
+      ])
+      if ((resto?.mode_livraison || reglages?.mode_livraison || 'independants') !== 'zando_delivery') {
+        return json({ skipped: 'Ce restaurant ne livre pas avec Zando Delivery' })
+      }
+      const entetes = { 'Content-Type': 'application/json', Authorization: `Bearer ${ZANDO_DELIVERY_API_KEY}` }
+      const abandon = ABANDONNEE.includes(order.statut)
+      const quartier = String(order.adresse_livraison?.quartier ?? '').trim().slice(0, 60)
+      const reponse = await fetch(
+        abandon ? `${ZANDO_DELIVERY_URL}/v1/partner/heads-ups/${encodeURIComponent(order.id)}/cancel` : `${ZANDO_DELIVERY_URL}/v1/partner/heads-ups`,
+        {
+          method: 'POST',
+          headers: entetes,
+          signal: AbortSignal.timeout(10_000),
+          ...(abandon ? {} : { body: JSON.stringify({ externalRef: order.id, ...(quartier ? { area: quartier } : {}) }) }),
+        },
+      ).catch(() => null)
+      return json(reponse?.ok ? { ok: true, [abandon ? 'annonce_retiree' : 'annoncee']: true } : { skipped: `Annonce non reçue par Zando Delivery (${reponse?.status ?? 'sans réponse'})` })
+    }
 
     // Position du client : GPS s'il a utilisé « Ma position » au checkout, sinon le centre
     // de son quartier (le livreur l'appellera pour les derniers mètres).
