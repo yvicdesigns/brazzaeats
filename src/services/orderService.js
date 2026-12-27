@@ -88,6 +88,7 @@ export async function createOrder({
   promoCode       = null,
   livraisonGratuite = false,
   statutInitial   = 'en_attente',
+  ficheClientId   = null, // vente comptoir : fiche du client (carte de fidélité)
 }) {
   try {
     // 1. Récupérer le taux de commission du restaurant
@@ -119,6 +120,7 @@ export async function createOrder({
         preuve_paiement_url: preuvePaiementUrl,
         adresse_livraison: adresseLivraison,
         notes,
+        ...(ficheClientId ? { fiche_client_id: ficheClientId } : {}),
         // Part déjà réglée avec le solde : le livreur ne doit pas la réclamer (montant_total reste complet).
         ...(soldeUtilise > 0 ? { solde_utilise: Math.round(soldeUtilise) } : {}),
         ...(type === 'livraison' && livraisonDirecte && fraisReels > 0 ? { livraison_directe: true } : {}),

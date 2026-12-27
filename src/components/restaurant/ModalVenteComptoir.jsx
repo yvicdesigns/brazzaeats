@@ -5,6 +5,9 @@ import { getMenuItems } from '@/services/menuService'
 import { createOrder } from '@/services/orderService'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { COMPTOIR_CLIENT_ID, MODES_PAIEMENT } from '@/utils/constants'
+import { supabase } from '@/supabase/client'
+import { ficheParTelephone } from '@/services/fideliteService'
+import { normaliserTel } from '@/utils/clients'
 
 /**
  * Vente encaissée directement au comptoir (client physiquement présent) —
@@ -18,6 +21,8 @@ export default function ModalVenteComptoir({ restaurantId, onClose, onCreated })
   const [loadingItems, setLoadingItems]  = useState(true)
   const [quantites,    setQuantites]    = useState({})   // { menuItemId: qte }
   const [nomClient,    setNomClient]    = useState('')
+  const [telClient,    setTelClient]    = useState('')
+  const [connu,        setConnu]        = useState(null)   // fiche retrouvée par le numéro
   const [modePaiement, setModePaiement] = useState('cash')
   const [envoi,        setEnvoi]        = useState(false)
 
@@ -28,6 +33,22 @@ export default function ModalVenteComptoir({ restaurantId, onClose, onCreated })
       setLoadingItems(false)
     })
   }, [restaurantId])
+
+  // Client déjà inscrit ? On l'affiche dès que le numéro est complet.
+  useEffect(() => {
+    const tel = normaliserTel(telClient)
+    setConnu(null)
+    if (!tel || tel.length < 9) return
+    let annule = false
+    supabase.from('fiches_clients').select('id, nom, tampons, recompenses_dispo')
+      .eq('restaurant_id', restaurantId).eq('telephone', tel).maybeSingle()
+      .then(({ data }) => {
+        if (annule || !data) return
+        setConnu(data)
+        if (data.nom) setNomClient(n => n || data.nom)
+      })
+    return () => { annule = true }
+  }, [telClient, restaurantId])
 
   function changerQuantite(itemId, delta) {
     setQuantites(prev => {
@@ -50,7 +71,16 @@ export default function ModalVenteComptoir({ restaurantId, onClose, onCreated })
       ? `Vente comptoir — ${nomClient.trim()}`
       : 'Vente comptoir'
 
+    // Avec un numéro : la vente va sur la fiche du client (et sa carte de fidélité)
+    let ficheClientId = null
+    if (normaliserTel(telClient)) {
+      const { data: id, error: errFiche } = await ficheParTelephone(restaurantId, telClient, nomClient.trim())
+      if (errFiche) toast.error(`Client non enregistré : ${errFiche}`)
+      else ficheClientId = id
+    }
+
     const { data, error } = await createOrder({
+      ficheClientId,
       clientId:      COMPTOIR_CLIENT_ID,
       restaurantId,
       items: lignes.map(l => ({
@@ -155,6 +185,28 @@ export default function ModalVenteComptoir({ restaurantId, onClose, onCreated })
               className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm outline-none
                          focus:ring-2 focus:ring-brand-400"
             />
+          </div>
+
+          {/* Téléphone (fidélité) */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+              Téléphone du client <span className="text-gray-400 font-normal">(pour sa carte de fidélité)</span>
+            </label>
+            <input
+              type="tel"
+              inputMode="tel"
+              value={telClient}
+              onChange={e => setTelClient(e.target.value)}
+              placeholder="06 000 00 00"
+              className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm outline-none
+                         focus:ring-2 focus:ring-brand-400"
+            />
+            {connu && (
+              <p className="mt-1.5 text-xs font-semibold text-brand-700">
+                Client déjà connu{connu.nom ? ` : ${connu.nom}` : ''} · {connu.tampons} tampon{connu.tampons > 1 ? 's' : ''}
+                {connu.recompenses_dispo > 0 ? ` · 🎁 ${connu.recompenses_dispo} récompense à donner (voir sa fiche dans Clients)` : ''}
+              </p>
+            )}
           </div>
 
           {/* Mode de paiement */}

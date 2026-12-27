@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
+import { MesCartesFidelite } from '@/components/shared/CarteFidelite'
 import { supabase } from '@/supabase/client'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { QUARTIERS_BRAZZAVILLE } from '@/utils/constants'
@@ -947,6 +948,8 @@ export default function Profile() {
             ))}
           </div>
         </SectionCard>
+
+        <MesCartesFidelite />
 
         {/* Mon solde */}
         <div className="mt-3">

@@ -4,6 +4,7 @@ import { ArrowLeft, Star, Clock, MapPin, ShoppingCart, MessageSquare, Share2 } f
 import { lienRestaurant, texteInvitation, partagerLien, copierTexte } from '@/utils/partage'
 import toast from 'react-hot-toast'
 import MenuItemCard from '@/components/shared/MenuItemCard'
+import { CarteFideliteRestaurant } from '@/components/shared/CarteFidelite'
 import { getRestaurantById, getMenuByRestaurant, getRestaurantReviews, finDePause } from '@/services/restaurantService'
 import useCart, { useCartCount, useCartTotal } from '@/hooks/useCart'
 import { formatCurrency } from '@/utils/formatCurrency'
@@ -339,6 +340,7 @@ export default function Restaurant() {
           className="space-y-8 px-4 py-4"
           style={{ paddingBottom: totalItems > 0 ? '6rem' : '2rem' }}
         >
+          <CarteFideliteRestaurant restaurantId={restaurant?.id} />
           {menu.map(categorie => (
             <section
               key={categorie.id}
