@@ -6,6 +6,7 @@ import { useMyRestaurant } from '@/hooks/useMyRestaurant'
 import PartageRestaurant from '@/components/restaurant/PartageRestaurant'
 import { useAuth } from '@/hooks/useAuth'
 import { updateRestaurant, uploadRestaurantLogo, uploadRestaurantVideo, uploadRestaurantVideoApercu } from '@/services/menuService'
+import BoutonPositionGps from '@/components/shared/BoutonPositionGps'
 import { VILLES_CONGO, PREFIXE_OPERATEUR } from '@/utils/constants'
 import ReglagesNotifications from '@/components/shared/ReglagesNotifications'
 
@@ -42,6 +43,8 @@ export default function Profile() {
     ouvert:            true,  // true = statut 'actif', false = statut 'suspendu'
     mtnMomoNumero:     '',
     airtelMoneyNumero: '',
+    latitude:          '',
+    longitude:         '',
   })
   const [horaires, setHoraires] = useState(HORAIRES_DEFAUT)
 
@@ -71,6 +74,8 @@ export default function Profile() {
       ouvert:      restaurant.statut === 'actif',
       mtnMomoNumero:     restaurant.mtn_momo_numero     ?? '',
       airtelMoneyNumero: restaurant.airtel_money_numero ?? '',
+      latitude:          restaurant.latitude  ?? '',
+      longitude:         restaurant.longitude ?? '',
     })
     setLogoPreview(restaurant.logo_url ?? null)
     setVideoUrl(restaurant.video_url ?? null)
@@ -224,13 +229,18 @@ export default function Profile() {
     }
 
     setSaving(true)
+    const enAttente = restaurant.statut === 'en_attente'
     const { data, error } = await updateRestaurant(restaurant.id, {
       nom,
       description: form.description.trim() || null,
       adresse:     form.adresse.trim(),
       ville:       form.ville,
       logo_url:    form.logoUrl,
-      statut:      form.ouvert ? 'actif' : 'suspendu',
+      // Un restaurant « en attente » n'a pas encore été validé : seul l'admin
+      // peut changer ce statut (le serveur refuserait tout l'enregistrement).
+      ...(enAttente ? {} : { statut: form.ouvert ? 'actif' : 'suspendu' }),
+      latitude:    form.latitude  === '' ? null : Number(form.latitude),
+      longitude:   form.longitude === '' ? null : Number(form.longitude),
       horaires,
       mtn_momo_numero:     form.mtnMomoNumero.replace(/\D/g, '') || null,
       airtel_money_numero: form.airtelMoneyNumero.replace(/\D/g, '') || null,
@@ -585,7 +595,30 @@ export default function Profile() {
             />
           </div>
 
+          {/* Position GPS — point de collecte des livreurs */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Position GPS</label>
+            <p className="text-xs text-gray-400 mb-2">
+              {form.latitude !== '' && form.longitude !== ''
+                ? 'Position enregistrée. Les livreurs viennent chercher les commandes ici.'
+                : 'Pas encore de position : les livreurs ne savent pas où venir chercher les commandes.'}
+            </p>
+            <BoutonPositionGps
+              latitude={form.latitude}
+              longitude={form.longitude}
+              onPosition={({ latitude, longitude }) => setForm(f => ({ ...f, latitude, longitude }))}
+            />
+          </div>
+
           {/* Statut ouvert/suspendu */}
+          {restaurant?.statut === 'en_attente' ? (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+              <p className="text-sm font-medium text-amber-800">En attente de validation</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                Remplissez votre profil et votre menu : l'équipe Zandofood rendra votre restaurant visible une fois tout prêt.
+              </p>
+            </div>
+          ) : (
           <div className="flex items-center justify-between pt-1">
             <div>
               <p className="text-sm font-medium text-gray-700">Restaurant ouvert</p>
@@ -604,6 +637,7 @@ export default function Profile() {
               }
             </button>
           </div>
+          )}
         </div>
 
         {/* ════════════════════════════════════════

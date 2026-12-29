@@ -177,6 +177,24 @@ export async function getMenuByRestaurant(restaurantId) {
   }
 }
 
+// Les visiteurs non connectés n'ont pas le droit de lire la table profiles
+// (protection des données clients) : la jointure sur le nom renvoie alors
+// « permission denied » et aucun avis ne s'affichait. Dans ce cas on relit
+// les avis sans le nom — l'affichage met « Client » à la place.
+const COLONNES_AVIS = 'id, note, commentaire, reponse_restaurant, created_at'
+async function lireAvisPublics(filtrer, limite) {
+  const requete = (colonnes) => filtrer(supabase.from('reviews').select(colonnes))
+    .eq('masque', false)
+    .order('created_at', { ascending: false })
+    .limit(limite)
+  // Visiteur non connecté : inutile de tenter la jointure, elle serait refusée.
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) return requete(COLONNES_AVIS)
+  const avecNom = await requete(`${COLONNES_AVIS}, client:profiles!reviews_client_id_fkey(nom)`)
+  if (!avecNom.error || avecNom.error.code !== '42501') return avecNom
+  return requete(COLONNES_AVIS)
+}
+
 /**
  * Récupère les avis des clients qui ont commandé un plat spécifique.
  * Jointure : order_items → orders → reviews
@@ -195,13 +213,7 @@ export async function getItemReviews(menuItemId) {
     const orderIds = lignes.map(l => l.order_id)
 
     // 2. Récupérer les avis liés à ces commandes
-    const { data, error: e2 } = await supabase
-      .from('reviews')
-      .select('id, note, commentaire, reponse_restaurant, created_at, client:profiles!reviews_client_id_fkey(nom)')
-      .in('order_id', orderIds)
-      .eq('masque', false)
-      .order('created_at', { ascending: false })
-      .limit(15)
+    const { data, error: e2 } = await lireAvisPublics(q => q.in('order_id', orderIds), 15)
 
     if (e2) throw e2
     return { data: data ?? [], error: null }
@@ -213,13 +225,7 @@ export async function getItemReviews(menuItemId) {
 /** Récupère les avis publics d'un restaurant (les 20 plus récents). */
 export async function getRestaurantReviews(restaurantId) {
   try {
-    const { data, error } = await supabase
-      .from('reviews')
-      .select('id, note, commentaire, reponse_restaurant, created_at, client:profiles!reviews_client_id_fkey(nom)')
-      .eq('restaurant_id', restaurantId)
-      .eq('masque', false)
-      .order('created_at', { ascending: false })
-      .limit(20)
+    const { data, error } = await lireAvisPublics(q => q.eq('restaurant_id', restaurantId), 20)
     if (error) throw error
     return { data: data ?? [], error: null }
   } catch (err) {

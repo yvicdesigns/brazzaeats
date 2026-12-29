@@ -4,6 +4,7 @@ import {
   ChevronDown, Pencil, Star, Plus, Eye, EyeOff, KeyRound, User, Trash2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import BoutonPositionGps from '@/components/shared/BoutonPositionGps'
 import {
   getAllRestaurants,
   updateRestaurantStatus,
@@ -134,6 +135,14 @@ function ModaleModifier({ restaurant, onSave, onClose }) {
                 onChange={e => set('longitude', e.target.value)}
                 className="border border-gray-200 rounded-xl px-3 py-2.5 text-sm
                            focus:outline-none focus:ring-2 focus:ring-brand-300"
+              />
+            </div>
+            <div className="mt-2">
+              <BoutonPositionGps
+                latitude={form.latitude}
+                longitude={form.longitude}
+                libelle="Utiliser ma position actuelle"
+                onPosition={({ latitude, longitude }) => setForm(f => ({ ...f, latitude, longitude }))}
               />
             </div>
           </div>
