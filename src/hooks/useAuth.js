@@ -139,7 +139,13 @@ const useAuthStore = create((set, get) => ({
     try {
       const email = await get()._resolveIdentifier(identifier)
       console.log('[Auth] Tentative connexion avec email résolu :', email)
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      let { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      // Comptes créés avant la normalisation avec « 06… » sans +242 : leur
+      // identifiant interne n'a pas l'indicatif. On réessaie avec ce format.
+      const sansIndicatif = email.match(/^p242(\d{9})@brazzaeats\.local$/)
+      if (error && sansIndicatif && /invalid login credentials/i.test(error.message)) {
+        ;({ data, error } = await supabase.auth.signInWithPassword({ email: `p${sansIndicatif[1]}@brazzaeats.local`, password }))
+      }
       if (error) {
         console.error('[Auth] Erreur Supabase :', error.message, error.status)
         throw error

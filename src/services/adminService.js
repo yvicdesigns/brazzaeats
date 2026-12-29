@@ -1,4 +1,5 @@
 import { supabase } from '@/supabase/client'
+import { normaliserTelephone } from '@/utils/telephone'
 import { versementsParRestaurant } from '@/utils/versementRestaurant'
 
 // ============================================================
@@ -405,7 +406,7 @@ export async function updateCommissionRate(id, commissionRate) {
 export async function createRestaurant({ nom, adresse, telephone, motDePasse, commissionRate = 0 }) {
   try {
     const resto = await appelerAdminUsers('createRestaurant', {
-      nom, adresse, telephone, motDePasse, commissionRate,
+      nom, adresse, telephone: normaliserTelephone(telephone), motDePasse, commissionRate,
     })
     return { data: resto, error: null }
   } catch (err) {
@@ -431,7 +432,7 @@ export async function getAllLivreurs() {
 export async function createLivreur({ nom, telephone, motDePasse, vehicule = 'moto', zone = null }) {
   try {
     const livreur = await appelerAdminUsers('createLivreur', {
-      nom, telephone, motDePasse, vehicule, zone,
+      nom, telephone: normaliserTelephone(telephone), motDePasse, vehicule, zone,
     })
     return { data: livreur, error: null }
   } catch (err) {
