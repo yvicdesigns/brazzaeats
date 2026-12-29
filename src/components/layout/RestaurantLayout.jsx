@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Home, ClipboardList, UtensilsCrossed, LineChart, Menu as IconeMenu, Tag, Star, Users, Settings, Package, LogOut, X } from 'lucide-react'
+import { Home, Calculator, ClipboardList, UtensilsCrossed, LineChart, Menu as IconeMenu, Tag, Star, Users, Settings, Package, LogOut, X } from 'lucide-react'
 import { useMyRestaurant } from '@/hooks/useMyRestaurant'
 import { useRestaurantPendingCount } from '@/hooks/useRestaurantPendingCount'
 import { useRestaurantNotifications } from '@/hooks/useRestaurantNotifications'
@@ -13,9 +13,10 @@ import PanneauPause from '@/components/restaurant/PanneauPause'
 import BandeauHorsLigne from '@/components/shared/BandeauHorsLigne'
 import BandeauSuppressionProgrammee from '@/components/shared/BandeauSuppressionProgrammee'
 
-// Les 4 écrans du service — onglets du bas sur téléphone, en tête partout ailleurs
+// Les écrans du service — onglets du bas sur téléphone, en tête partout ailleurs
 const NAV_PRINCIPALE = [
   { to: '/restaurant/dashboard',  label: 'Accueil',   labelLong: 'Tableau de bord',       Icon: Home            },
+  { to: '/restaurant/caisse',     label: 'Caisse',    labelLong: 'Caisse',                Icon: Calculator      },
   { to: '/restaurant/commandes',  label: 'Commandes', labelLong: 'Commandes',             Icon: ClipboardList   },
   { to: '/restaurant/menu',       label: 'Menu',      labelLong: 'Menu',                  Icon: UtensilsCrossed },
   { to: '/restaurant/historique', label: 'Revenus',   labelLong: 'Revenus et versements', Icon: LineChart       },
@@ -175,7 +176,7 @@ export default function RestaurantLayout() {
 
       {/* ── Téléphone : onglets en bas ──────────────────── */}
       <nav aria-label="Navigation restaurant" className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-100 z-40 pb-safe-only">
-        <div className="grid grid-cols-5 h-16 px-2">
+        <div className="grid grid-cols-6 h-16 px-1">
           {NAV_PRINCIPALE.map(({ to, label, Icon }) => (
             <NavLink
               key={to}

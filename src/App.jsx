@@ -50,6 +50,7 @@ import RestaurantProfile   from '@/pages/restaurant/Profile'
 import RestaurantPromos    from '@/pages/restaurant/Promotions'
 import RestaurantHistory   from '@/pages/restaurant/History'
 import RestaurantClients   from '@/pages/restaurant/Clients'
+import RestaurantCaisse    from '@/pages/restaurant/Caisse'
 
 // ── Pages Livreur ──────────────────────────────────────────
 import LivreurDashboard from '@/pages/livreur/Dashboard'
@@ -256,6 +257,7 @@ export default function App() {
             <Route path="/restaurant/avis"      element={<RestaurantReviews />} />
             <Route path="/restaurant/stock"     element={<RestaurantStock />} />
             <Route path="/restaurant/clients"   element={<RestaurantClients />} />
+            <Route path="/restaurant/caisse"    element={<RestaurantCaisse />} />
             <Route path="/restaurant/profil"    element={<RestaurantProfile />} />
           </Route>
         </Route>
