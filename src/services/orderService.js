@@ -28,14 +28,17 @@ export async function uploadPaymentProof(file, clientId) {
 
 /**
  * Prix réel de la livraison pour un restaurant livré par Zando Delivery : il dépend de la distance
- * entre le restaurant et le client. Renvoie `null` quand le forfait habituel s'applique (restaurant
- * livré autrement, prix momentanément indisponible, adresse incomplète) — l'app garde alors le forfait.
+ * entre le restaurant et le client. Renvoie `{ forfait: true }` seulement quand le restaurant n'est
+ * pas livré par Zando Delivery (le forfait habituel s'applique alors). Si le prix de Zando Delivery
+ * n'a pas pu être obtenu, renvoie `{ erreur }` : on ne retombe jamais sur un forfait à sa place.
  *
  * `supplementDirect` : prix de l'option « livraison directe » (le livreur ne transporte que cette
  * commande), donné par Zando Delivery ; null quand l'option n'est pas vendue.
  *
- * @returns {Promise<null | { frais: number, distanceKm: number|null, supplementDirect: number|null } | { indisponible: true, raison: string }>}
+ * @returns {Promise<null | { forfait: true } | { erreur: string } | { frais: number, distanceKm: number|null, supplementDirect: number|null } | { indisponible: true, raison: string }>}
  */
+const ERREUR_PRIX_LIVRAISON = 'Impossible de calculer le prix de la livraison pour le moment.'
+
 export async function getFraisZandoDelivery(restaurantId, { position = null, quartier = null } = {}) {
   if (!restaurantId || (!position && !quartier)) return null
   try {
@@ -46,16 +49,18 @@ export async function getFraisZandoDelivery(restaurantId, { position = null, qua
         ...(quartier ? { quartier } : {}),
       },
     })
-    if (error || data?.mode !== 'zando_delivery') return null
+    if (error) return { erreur: ERREUR_PRIX_LIVRAISON }
+    if (data?.mode === 'autre') return { forfait: true }
+    if (data?.mode !== 'zando_delivery') return { erreur: ERREUR_PRIX_LIVRAISON }
     if (data.indisponible) return { indisponible: true, raison: data.raison ?? 'Livraison indisponible à cette adresse.' }
-    if (typeof data.frais !== 'number') return null
+    if (typeof data.frais !== 'number') return { erreur: ERREUR_PRIX_LIVRAISON }
     return {
       frais: data.frais,
       distanceKm: data.distanceKm ?? null,
       supplementDirect: typeof data.supplementDirect === 'number' && data.supplementDirect > 0 ? data.supplementDirect : null,
     }
   } catch {
-    return null
+    return { erreur: ERREUR_PRIX_LIVRAISON }
   }
 }
 

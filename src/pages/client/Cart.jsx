@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Trash2, Plus, Minus, ShoppingCart, Clock } from 'lucide-react'
 import useCart, { useCartTotal, useCartTempsPrep } from '@/hooks/useCart'
 import { formatCurrency } from '@/utils/formatCurrency'
-import { TARIFS } from '@/utils/constants'
 
 export default function Cart() {
   const navigate   = useNavigate()
@@ -16,8 +15,8 @@ export default function Cart() {
 
   const sousTotal      = useCartTotal()
   const tempsPrep      = useCartTempsPrep()
-  const fraisLivraison = items.length > 0 ? TARIFS.FRAIS_LIVRAISON_BASE : 0
-  const total          = sousTotal + fraisLivraison
+  // Le prix de la livraison dépend de la distance : il est calculé à l'étape suivante, avec l'adresse.
+  const total          = sousTotal
 
   // ── Panier vide ─────────────────────────────────────────
   if (items.length === 0) {
@@ -140,11 +139,11 @@ export default function Cart() {
           <span className="font-medium text-gray-700 tabular-nums">{formatCurrency(sousTotal)}</span>
         </div>
         <div className="flex justify-between text-sm text-gray-500">
-          <span>Frais de livraison estimés</span>
-          <span className="font-medium text-gray-700 tabular-nums">{formatCurrency(fraisLivraison)}</span>
+          <span>Frais de livraison</span>
+          <span className="font-medium text-gray-700">Selon la distance</span>
         </div>
         <div className="border-t border-gray-100 pt-2.5 flex justify-between">
-          <span className="font-bold text-gray-900">Total estimé</span>
+          <span className="font-bold text-gray-900">Total hors livraison</span>
           <span className="font-bold text-gray-900 tabular-nums">{formatCurrency(total)}</span>
         </div>
         <div className="flex items-center gap-1.5 text-xs text-gray-400 pt-1">
@@ -163,7 +162,7 @@ export default function Cart() {
           className="block w-full bg-brand-500 text-white text-center font-bold py-4 rounded-xl
                      text-base hover:bg-brand-600 active:scale-[0.98] transition-all shadow-lg"
         >
-          Commander — {formatCurrency(total)}
+          Commander
         </Link>
       </div>
     </div>

@@ -271,8 +271,10 @@ export default function Checkout() {
   const [chargementGPS,  setChargementGPS]  = useState(false)
   const [restaurant,     setRestaurant]     = useState(null)
   // Prix réel de la course quand le restaurant est livré par Zando Delivery (selon la distance) :
-  // null = forfait habituel ; { frais } ; { indisponible } ; 'calcul' pendant la demande.
+  // null = adresse pas encore saisie ; 'calcul' pendant la demande ; { frais } ; { forfait } (restaurant
+  // non livré par Zando Delivery) ; { indisponible } ; { erreur }.
   const [fraisZando,     setFraisZando]     = useState(null)
+  const [essaiFrais,     setEssaiFrais]     = useState(0)
   // Livraison directe (option payante de Zando Delivery) : le livreur ne transporte que cette commande.
   const [livraisonDirecte, setLivraisonDirecte] = useState(false)
 
@@ -295,7 +297,7 @@ export default function Checkout() {
   }, [restaurantId])
 
   // Restaurant livré par Zando Delivery : le prix de la livraison dépend de la distance. On le
-  // demande dès que l'adresse est connue (position GPS ou quartier) ; sinon le forfait s'applique.
+  // demande dès que l'adresse est connue (position GPS ou quartier). Pas de prix tant qu'elle manque.
   useEffect(() => {
     if (type !== 'livraison' || !restaurantId || (!position && !quartier)) {
       setFraisZando(null)
@@ -312,7 +314,7 @@ export default function Checkout() {
       annule = true
       clearTimeout(minuteur)
     }
-  }, [restaurantId, type, quartier, position])
+  }, [restaurantId, type, quartier, position, essaiFrais])
 
   // Retombe sur "espèces" si Mobile Money n'est pas configuré par ce restaurant
   useEffect(() => {
@@ -325,7 +327,13 @@ export default function Checkout() {
   const livraisonGratuite = promoApplied?.promo?._source === 'platform' && promoApplied?.promo?.type === 'livraison_gratuite'
   const calculFraisEnCours    = fraisZando === 'calcul'
   const livraisonIndisponible = type === 'livraison' && fraisZando?.indisponible === true
-  const fraisDeBase           = typeof fraisZando?.frais === 'number' ? fraisZando.frais : TARIFS.FRAIS_LIVRAISON_BASE
+  const erreurPrixLivraison   = type === 'livraison' && typeof fraisZando?.erreur === 'string'
+  const fraisDeBase           = typeof fraisZando?.frais === 'number' ? fraisZando.frais
+    : fraisZando?.forfait ? TARIFS.FRAIS_LIVRAISON_BASE : 0
+  // Prix de la livraison pas encore connu (adresse manquante, calcul en cours ou échoué) : on n'affiche
+  // ni n'encaisse de montant inventé, et la commande attend le vrai prix.
+  const prixLivraisonInconnu  = type === 'livraison' && !livraisonGratuite
+    && typeof fraisZando?.frais !== 'number' && !fraisZando?.forfait
   // Proposée seulement quand Zando Delivery livre et en donne le prix ; pas avec une livraison offerte.
   const supplementDirect      = (type === 'livraison' && !livraisonGratuite && typeof fraisZando?.frais === 'number')
     ? (fraisZando.supplementDirect ?? null) : null
@@ -518,6 +526,10 @@ export default function Checkout() {
       toast.error(fraisZando.raison)
       return
     }
+    if (donnees.type === 'livraison' && prixLivraisonInconnu) {
+      toast.error(erreurPrixLivraison ? fraisZando.erreur : 'Indiquez votre adresse pour calculer le prix de la livraison')
+      return
+    }
 
     const adresseLivraison =
       donnees.type === 'livraison'
@@ -591,7 +603,7 @@ export default function Checkout() {
           <legend className="font-semibold text-gray-800 mb-3">Mode de récupération</legend>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { val: 'livraison', emoji: '🛵', titre: 'Livraison', sub: `+${formatCurrency(TARIFS.FRAIS_LIVRAISON_BASE)}` },
+              { val: 'livraison', emoji: '🛵', titre: 'Livraison', sub: 'Selon la distance' },
               { val: 'retrait',   emoji: '🏪', titre: 'Retrait',   sub: 'Gratuit' },
             ].map(({ val, emoji, titre, sub }) => (
               <label
@@ -876,7 +888,10 @@ export default function Checkout() {
             <span className={`tabular-nums ${livraisonGratuite ? 'line-through' : ''}`}>
               {type === 'retrait' ? 'Gratuit' : livraisonGratuite ? (
                 <span className="text-green-600 font-semibold no-underline not-italic">Offerts 🎉</span>
-              ) : calculFraisEnCours ? 'Calcul…' : formatCurrency(fraisLivraison)}
+              ) : calculFraisEnCours ? 'Calcul…'
+                : erreurPrixLivraison ? 'Indisponible'
+                : prixLivraisonInconnu ? 'Selon votre adresse'
+                : formatCurrency(fraisLivraison)}
             </span>
           </div>
           {type === 'livraison' && typeof fraisZando?.frais === 'number' && !livraisonGratuite && (
@@ -907,6 +922,20 @@ export default function Checkout() {
                 <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
                   directChoisie ? 'translate-x-6' : 'translate-x-0.5'
                 }`} />
+              </button>
+            </div>
+          )}
+          {erreurPrixLivraison && (
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-red-50 p-3">
+              <p className="text-sm text-red-700">
+                {fraisZando.erreur} Réessayez, ou choisissez le retrait sur place.
+              </p>
+              <button
+                type="button"
+                onClick={() => setEssaiFrais(n => n + 1)}
+                className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-red-700 border border-red-200"
+              >
+                Réessayer
               </button>
             </div>
           )}
@@ -971,7 +1000,7 @@ export default function Checkout() {
         {/* ── Bouton de confirmation ───────────────────── */}
         <button
           type="submit"
-          disabled={envoi || paiementImpossible || (type === 'livraison' && (calculFraisEnCours || livraisonIndisponible))}
+          disabled={envoi || paiementImpossible || (type === 'livraison' && (calculFraisEnCours || livraisonIndisponible || prixLivraisonInconnu))}
           className="w-full bg-brand-500 text-white font-bold py-4 rounded-xl text-base
                      hover:bg-brand-600 disabled:opacity-60 active:scale-[0.98]
                      transition-all shadow-lg flex items-center justify-center gap-2"
