@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import {
   Search, WifiOff, MessageCircle,
-  UtensilsCrossed, Drumstick, Sandwich, Flame, Salad, MapPin,
+  UtensilsCrossed, Drumstick, Sandwich, Flame, Salad, MapPin, CookingPot,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import RestaurantCard from '@/components/shared/RestaurantCard'
@@ -16,10 +16,12 @@ const JOURS_NOUVEAU = 14
 
 // ── Catégories mises en avant sur l'accueil ────────────────
 // `valeur: null` = « Tous », sinon doit correspondre à restaurants.categorie
+// (liste des valeurs possibles : RUBRIQUES_RESTAURANT dans utils/constants)
 const CATEGORIES = [
   { valeur: null,                 label: 'Tous',              Icone: UtensilsCrossed, couleur: '#085028' }, // vert du logo
   { valeur: 'Cuisine africaine',  label: 'Cuisine africaine', Icone: Drumstick,       couleur: '#C34F23' }, // terracotta du logo
   { valeur: 'Fast Food',          label: 'Fast Food',         Icone: Sandwich,        couleur: '#D79F05' }, // jaune du logo (foncé)
+  { valeur: 'Street Food',        label: 'Street Food (Malewa)', Icone: CookingPot,   couleur: '#A8431B' }, // terracotta
   { valeur: 'Grillades',          label: 'Grillades',         Icone: Flame,           couleur: '#6D2C14' }, // terracotta foncé
   { valeur: 'Salades',            label: 'Salades',           Icone: Salad,           couleur: '#11AC56' }, // vert du logo (clair)
 ]

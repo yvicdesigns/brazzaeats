@@ -15,7 +15,7 @@ import {
   adminUpdateOwnerProfile,
   deleteRestaurant,
 } from '@/services/adminService'
-import { STATUTS_RESTAURANT } from '@/utils/constants'
+import { STATUTS_RESTAURANT, RUBRIQUES_RESTAURANT } from '@/utils/constants'
 
 // ── Onglets filtrage par statut ────────────────────────────
 const FILTRES = [
@@ -45,6 +45,7 @@ function ModaleModifier({ restaurant, onSave, onClose }) {
     latitude:        restaurant.latitude  ?? '',
     longitude:       restaurant.longitude ?? '',
     mode_livraison:  restaurant.mode_livraison  ?? '',
+    categorie:       restaurant.categorie       ?? '',
   })
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -65,6 +66,7 @@ function ModaleModifier({ restaurant, onSave, onClose }) {
       longitude:       form.longitude === '' ? null : Number(form.longitude),
       // '' = hérite du réglage plateforme (platform_settings.mode_livraison)
       mode_livraison:  form.mode_livraison || null,
+      categorie:       form.categorie || null,
     })
     setSaving(false)
   }
@@ -96,6 +98,18 @@ function ModaleModifier({ restaurant, onSave, onClose }) {
               className="mt-1 w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm
                          focus:outline-none focus:ring-2 focus:ring-brand-300"
             />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-gray-600">Rubrique sur l'accueil</label>
+            <select
+              value={form.categorie}
+              onChange={e => set('categorie', e.target.value)}
+              className="mt-1 w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white
+                         focus:outline-none focus:ring-2 focus:ring-brand-300"
+            >
+              <option value="">Aucune (visible seulement dans « Tous »)</option>
+              {RUBRIQUES_RESTAURANT.map(r => <option key={r.valeur} value={r.valeur}>{r.label}</option>)}
+            </select>
           </div>
           <div>
             <label className="text-xs font-medium text-gray-600">Description</label>

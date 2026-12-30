@@ -227,3 +227,13 @@ export const VILLES_CONGO = [
   { nom: 'Gamboma',      emoji: '🌾' },
   { nom: 'Owando',       emoji: '🌿' },
 ]
+
+// Rubriques de l'accueil : valeurs possibles de restaurants.categorie, choisies par l'admin.
+// Garder en accord avec CATEGORIES dans pages/client/Home.jsx.
+export const RUBRIQUES_RESTAURANT = [
+  { valeur: 'Cuisine africaine', label: 'Cuisine africaine' },
+  { valeur: 'Fast Food',         label: 'Fast Food' },
+  { valeur: 'Street Food',       label: 'Street Food (Malewa)' },
+  { valeur: 'Grillades',         label: 'Grillades' },
+  { valeur: 'Salades',           label: 'Salades' },
+]

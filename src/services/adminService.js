@@ -314,6 +314,7 @@ export async function getAllRestaurants() {
         latitude,
         longitude,
         mode_livraison,
+        categorie,
         created_at,
         owner_id,
         owner:profiles!restaurants_owner_id_fkey(nom, telephone)
