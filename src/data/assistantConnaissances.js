@@ -8,11 +8,132 @@
 // actions: boutons proposés sous la réponse ({ label, route })
 
 export const CONNAISSANCES = [
+  // ── Conversation courante ───────────────────────────
+  {
+    id: 'bonjour', pour: ['tous'], cat: 'Conversation',
+    q: 'Bonjour',
+    mots: ['bonjour', 'bonsoir', 'salut', 'coucou', 'cc', 'hello', 'mbote', 'yo', 'ca va', 'comment tu vas', 'comment allez vous'],
+    r: "Bonjour ! Je vais bien, merci 😊 Je suis là pour vous aider avec Zandofood. Posez votre question ou touchez un sujet ci-dessus.",
+  },
+  {
+    id: 'merci', pour: ['tous'], cat: 'Conversation',
+    q: 'Merci',
+    mots: ['merci', 'merci beaucoup', 'super', 'parfait', 'top', 'cool', 'genial', 'ok merci', 'd accord'],
+    r: "Avec plaisir ! Bon appétit avec Zandofood 🍽️",
+  },
+  {
+    id: 'aurevoir', pour: ['tous'], cat: 'Conversation',
+    q: 'Au revoir',
+    mots: ['au revoir', 'bye', 'a plus', 'a bientot', 'bonne nuit', 'bonne journee', 'ciao'],
+    r: "À bientôt sur Zandofood ! Revenez quand vous voulez.",
+  },
+  {
+    id: 'robot', pour: ['tous'], cat: 'Conversation',
+    q: 'Tu es un robot ?',
+    mots: ['robot', 'qui es tu', 'tu es qui', 'vous etes qui', 'humain', 'ia', 'intelligence artificielle', 'bot', 'assistant'],
+    r: "Je suis l'assistant Zandofood : je réponds tout de suite aux questions les plus fréquentes. Pour parler à une vraie personne de l'équipe, touchez « Parler à une personne (WhatsApp) » en bas.",
+    support: true,
+  },
+  {
+    id: 'faim', pour: ['client'], cat: 'Conversation',
+    q: "J'ai faim, je mange quoi ?",
+    mots: ['faim', 'manger quoi', 'je mange quoi', 'conseille', 'conseil', 'recommande', 'meilleur restaurant', 'bon restaurant', 'quoi manger', 'idee'],
+    r: "Bonne question ! Sur l'accueil, essayez les rubriques (Cuisine africaine, Fast Food, Street Food (Malewa), Grillades…) et regardez les notes des clients ⭐ pour choisir.",
+    actions: [{ label: 'Voir les restaurants', route: '/' }],
+  },
+  {
+    id: 'fiable', pour: ['tous'], cat: 'Général',
+    q: 'Zandofood, c’est sérieux ?',
+    mots: ['fiable', 'serieux', 'arnaque', 'confiance', 'securise', 'securite', 'vrai', 'faux', 'escroquerie', 'peur'],
+    r: "Oui. Les restaurants sont vérifiés par l'équipe avant d'apparaître. Vous pouvez payer en espèces à la livraison, et chaque commande est suivie en direct. En cas de souci, l'équipe répond sur WhatsApp.",
+    support: true,
+  },
+
+  // ── Problèmes de commande ───────────────────────────
+  {
+    id: 'probleme-commande', pour: ['client'], cat: 'Suivi',
+    q: 'Un problème avec ma commande',
+    mots: ['froid', 'froide', 'incomplet', 'incomplete', 'manque', 'mauvais plat', 'pas bon', 'erreur', 'abime', 'renverse', 'pas recu', 'jamais arrive', 'mal cuit', 'pas ce que j ai commande', 'probleme commande'],
+    r: "Désolé pour ce souci. Écrivez à l'équipe sur WhatsApp avec le numéro de commande (et une photo si possible) : nous voyons avec le restaurant pour arranger ça.",
+    actions: [{ label: 'Mes commandes', route: '/mes-commandes' }],
+    support: true,
+  },
+  {
+    id: 'livreur-joignable', pour: ['client'], cat: 'Suivi',
+    q: 'Je n’arrive pas à joindre le livreur',
+    mots: ['joindre livreur', 'appeler livreur', 'numero livreur', 'livreur repond pas', 'livreur ne repond pas', 'ne repond pas', 'livreur perdu', 'trouve pas', 'contacter livreur'],
+    r: "Ouvrez votre commande dans « Mes commandes » : le suivi montre le livreur sur la carte. S'il ne trouve pas votre adresse ou ne répond pas, écrivez à l'équipe sur WhatsApp avec le numéro de commande.",
+    actions: [{ label: 'Mes commandes', route: '/mes-commandes' }],
+    support: true,
+  },
+  {
+    id: 'pour-autre', pour: ['client'], cat: 'Commander',
+    q: 'Commander pour quelqu’un d’autre',
+    mots: ['pour quelqu un', 'pour un ami', 'pour ma femme', 'pour mon mari', 'autre adresse', 'offrir', 'cadeau', 'pour ma mere', 'pour mon pere', 'bureau'],
+    r: "Oui, c'est possible : au moment de commander, mettez l'adresse de la personne et une indication claire. Ajoutez son numéro dans la note pour que le livreur puisse l'appeler.",
+  },
+  {
+    id: 'plusieurs-restos', pour: ['client'], cat: 'Commander',
+    q: 'Commander dans plusieurs restaurants',
+    mots: ['plusieurs restaurants', 'deux restaurants', '2 restaurants', 'melanger', 'panier vide', 'autre restaurant'],
+    r: "Un panier = un restaurant. Si vous ajoutez un plat d'un autre restaurant, l'app vous propose de vider le panier. Pour deux restaurants, passez deux commandes.",
+    actions: [{ label: 'Mon panier', route: '/panier' }],
+  },
+  {
+    id: 'programmer', pour: ['client'], cat: 'Commander',
+    q: 'Commander à l’avance',
+    mots: ['a l avance', 'programmer', 'plus tard', 'demain', 'reserver', 'reservation', 'pour ce soir', 'pour midi'],
+    r: "Pour l'instant, on commande pour maintenant, quand le restaurant est ouvert. Pour une grosse commande ou un événement, écrivez à l'équipe : nous vous mettons en contact avec le restaurant.",
+    support: true,
+  },
+  {
+    id: 'prix-plats', pour: ['client'], cat: 'Paiement',
+    q: 'Qui fixe le prix des plats ?',
+    mots: ['prix des plats', 'pourquoi cher', 'trop cher', 'prix different', 'moins cher', 'prix restaurant', 'reduction prix'],
+    r: "Chaque restaurant fixe ses propres prix. Le prix de la livraison est ajouté à part, selon la distance, et affiché avant de valider.",
+  },
+  {
+    id: 'carte-bancaire', pour: ['client'], cat: 'Paiement',
+    q: 'Payer par carte bancaire ?',
+    mots: ['carte bancaire', 'visa', 'mastercard', 'paypal', 'virement bancaire', 'banque'],
+    r: "Pas pour l'instant : on paie en espèces à la livraison ou par Mobile Money (MTN ou Airtel).",
+  },
+
+  // ── Compte ──────────────────────────────────────────
+  {
+    id: 'modifier-profil', pour: ['client'], cat: 'Compte',
+    q: 'Changer mon nom ou mon numéro',
+    mots: ['changer nom', 'modifier nom', 'changer numero', 'modifier numero', 'nouveau numero', 'modifier profil', 'mes infos'],
+    r: "Votre nom et vos adresses se modifient dans Profil. Pour changer de numéro de connexion, écrivez à l'équipe sur WhatsApp.",
+    actions: [{ label: 'Mon profil', route: '/profil' }],
+    support: true,
+  },
+  {
+    id: 'supprimer-compte', pour: ['client'], cat: 'Compte',
+    q: 'Supprimer mon compte',
+    mots: ['supprimer compte', 'supprimer mon compte', 'effacer compte', 'fermer compte', 'desinscrire', 'quitter'],
+    r: "Dans Profil, tout en bas : « Supprimer mon compte ». Attention, c'est définitif.",
+    actions: [{ label: 'Mon profil', route: '/profil' }],
+  },
+  {
+    id: 'deconnexion', pour: ['tous'], cat: 'Compte',
+    q: 'Se déconnecter',
+    mots: ['deconnecter', 'deconnexion', 'logout', 'sortir', 'changer de compte'],
+    r: "Dans Profil (ou Réglages pour un restaurant), appuyez sur « Se déconnecter ».",
+  },
+  {
+    id: 'app-bug', pour: ['tous'], cat: 'Général',
+    q: "L'application ne marche pas",
+    mots: ['bug', 'marche pas', 'fonctionne pas', 'plante', 'bloque', 'page blanche', 'lent', 'charge pas', 'ecran blanc', 'mise a jour'],
+    r: "Essayez dans l'ordre :\n1. Vérifiez votre connexion internet.\n2. Fermez complètement l'app et rouvrez-la.\n3. Mettez l'app à jour (Play Store / App Store) ou rafraîchissez le site.\nSi ça ne marche toujours pas, écrivez-nous en expliquant ce que vous voyez.",
+    support: true,
+  },
+
   // ── Général ─────────────────────────────────────────
   {
     id: 'cest-quoi', pour: ['tous'], cat: 'Général',
     q: "Zandofood, c'est quoi ?",
-    mots: ['zandofood', 'quoi', 'application', 'app', 'service', 'presentation', 'fonctionne', 'comment ca marche'],
+    mots: ['c est quoi zandofood', 'zandofood c est quoi', 'qu est ce que zandofood', 'presentation', 'comment ca marche', 'comment ca fonctionne', 'a quoi sert', 'sert a quoi', 'ca sert', 'c est quoi', 'zandofood c est'],
     r: "Zandofood relie les restaurants de Brazzaville aux clients. Vous choisissez vos plats, vous payez en espèces ou par Mobile Money, et vous suivez votre commande jusqu'à votre porte.",
   },
   {
@@ -26,6 +147,28 @@ export const CONNAISSANCES = [
     q: "Comment installer l'application ?",
     mots: ['installer', 'telecharger', 'play store', 'app store', 'iphone', 'android', 'ecran d accueil', 'store'],
     r: "Sur Android et iPhone, cherchez « Zandofood » dans le Play Store ou l'App Store. Vous pouvez aussi ouvrir zandofood.com et l'ajouter à l'écran d'accueil (sur iPhone : bouton Partager, puis « Sur l'écran d'accueil »).",
+  },
+  {
+    id: 'nb-restos', pour: ['tous'], cat: 'Général',
+    q: 'Combien de restaurants sur Zandofood ?',
+    mots: ['combien de restaurants', 'nombre de restaurants', 'quels restaurants', 'liste des restaurants', 'restaurants disponibles', 'restaurants partenaires', 'restaurants'],
+    r: "Ouvrez l'accueil pour voir tous les restaurants ouverts près de chez vous. De nouveaux restaurants arrivent chaque semaine.",
+    dynamique: 'nbRestaurants',
+    actions: [{ label: 'Voir les restaurants', route: '/' }],
+  },
+  {
+    id: 'delai', pour: ['client'], cat: 'Commander',
+    q: 'Combien de temps pour être livré ?',
+    mots: ['combien de temps', 'delai', 'duree', 'rapide', 'minutes', 'temps de livraison', 'attendre'],
+    r: "Cela dépend du plat et de la distance : la préparation (indiquée sur chaque plat) plus le trajet du livreur. Vous suivez chaque étape en direct dans « Mes commandes ».",
+    actions: [{ label: 'Mes commandes', route: '/mes-commandes' }],
+  },
+  {
+    id: 'horaires-client', pour: ['client'], cat: 'Commander',
+    q: 'Les restaurants ouvrent à quelle heure ?',
+    mots: ['horaire', 'horaires', 'heure', 'ouvert', 'ouvre', 'ferme a quelle heure', 'nuit', 'dimanche', 'matin'],
+    r: "Chaque restaurant a ses propres horaires, affichés sur sa page. Sur l'accueil, le filtre « Ouvert » montre ceux qui prennent des commandes maintenant.",
+    actions: [{ label: "Aller à l'accueil", route: '/' }],
   },
   {
     id: 'humain', pour: ['tous'], cat: 'Général',
@@ -122,7 +265,7 @@ export const CONNAISSANCES = [
   {
     id: 'livraison-prix', pour: ['client', 'tous'], cat: 'Paiement',
     q: 'Combien coûte la livraison ?',
-    mots: ['livraison', 'prix livraison', 'frais', 'cout', 'combien', 'tarif', 'distance', '1000', 'cher'],
+    mots: ['livraison', 'prix livraison', 'frais de livraison', 'combien coute la livraison', 'tarif livraison', 'distance', '1000', 'cher'],
     r: "Le prix dépend de la distance entre le restaurant et votre adresse. Il est calculé par Zando Delivery et affiché avant de valider. Le retrait sur place est gratuit.",
   },
   {

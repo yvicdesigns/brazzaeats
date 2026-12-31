@@ -4,6 +4,7 @@ import { MessageCircleQuestion, X, Send, ArrowRight } from 'lucide-react'
 import { SUGGESTIONS } from '@/data/assistantConnaissances'
 import { chercher, trouverParId, pourLeRole } from '@/utils/assistantRecherche'
 import { contacterSupport } from '@/utils/whatsappMessage'
+import { supabase } from '@/supabase/client'
 
 const ACCUEIL = {
   client: "Bonjour ! Je suis l'assistant Zandofood. Posez votre question ou touchez un sujet :",
@@ -116,12 +117,19 @@ export default function AssistantZando({ role = 'client', bottom = 'calc(5rem + 
                 </div>
               ) : m.inconnu ? (
                 <Bulle key={i}>
-                  Je n'ai pas encore la réponse à cette question. L'équipe peut vous aider tout de suite :
+                  Je n'ai pas bien compris 🙏 Essayez avec d'autres mots, ou choisissez un sujet :
+                  <span className="flex flex-wrap gap-2 mt-3">
+                    {suggestions.slice(0, 4).map((s) => (
+                      <Puce key={s.id} onClick={() => repondreAvec(s)}>{s.q}</Puce>
+                    ))}
+                  </span>
+                  <span className="block mt-3 text-sm">Ou demandez directement à l'équipe :</span>
                   <BoutonWhatsApp sujet={m.question} />
                 </Bulle>
               ) : (
                 <Bulle key={i}>
                   <span className="block font-bold text-gray-900 mb-1">{m.entree.q}</span>
+                  {m.entree.dynamique === 'nbRestaurants' && <NbRestaurants />}
                   <span className="whitespace-pre-line">{m.entree.r}</span>
                   {(m.entree.actions?.length > 0) && (
                     <span className="flex flex-wrap gap-2 mt-3">
@@ -171,6 +179,20 @@ export default function AssistantZando({ role = 'client', bottom = 'calc(5rem + 
         </div>
       )}
     </>
+  )
+}
+
+function NbRestaurants() {
+  const [nb, setNb] = useState(null)
+  useEffect(() => {
+    supabase.from('restaurants').select('id', { count: 'exact', head: true }).eq('statut', 'actif')
+      .then(({ count }) => setNb(count ?? null))
+  }, [])
+  if (nb == null) return null
+  return (
+    <span className="block mb-1 font-semibold text-gray-900">
+      {nb} restaurant{nb > 1 ? 's' : ''} sur Zandofood en ce moment.
+    </span>
   )
 }
 
