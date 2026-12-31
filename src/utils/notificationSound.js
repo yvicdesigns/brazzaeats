@@ -78,6 +78,14 @@ const SEQUENCES = {
 let _audioCtx = null
 
 function getAudioContext() {
+  // iPhone / iPad (iOS 17 et plus) : par défaut, le son d'une page est coupé par le bouton
+  // silencieux. Une alarme de commande doit sonner quand même : on passe en mode « lecture ».
+  // Le volume reste celui des médias (boutons de volume quand l'app est ouverte).
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'
+  } catch {
+    // Non supporté : sans effet
+  }
   if (!_audioCtx || _audioCtx.state === 'closed') {
     const Ctx = window.AudioContext || window.webkitAudioContext
     if (!Ctx) return null
