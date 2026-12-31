@@ -302,7 +302,15 @@ async function bootstrapAuth() {
   }
 
   // 2. Écouter les changements suivants (login, logout, refresh…)
-  _subscription = supabase.auth.onAuthStateChange(async (event, session) => {
+  // Le travail est différé (setTimeout) : appeler Supabase directement dans
+  // ce rappel bloque setSession() (verrou interne de supabase-js).
+  _subscription = supabase.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => { surChangementSession(event, session) }, 0)
+  })
+}
+
+async function surChangementSession(event, session) {
+  {
     if (event === 'INITIAL_SESSION') return  // déjà géré ci-dessus
     if (event === 'PASSWORD_RECOVERY') allerChoisirMotDePasse()
 
@@ -329,7 +337,7 @@ async function bootstrapAuth() {
         loading: false,
       })
     }
-  })
+  }
 }
 
 bootstrapAuth()
