@@ -4,7 +4,9 @@
 // iOS     → APNs en direct (le token Capacitor sur iOS est le token
 //   APNs brut, pas un token FCM — Firebase ne peut pas l'utiliser tel
 //   quel sans intégrer le SDK Firebase natif, qu'on n'a pas ajouté).
-// Appelée en interne par des triggers Postgres (via pg_net).
+// Appelée en interne par des triggers Postgres (via pg_net), avec la clé service_role.
+// Tout autre appelant (clé publique, utilisateur connecté) est refusé : sinon n'importe qui
+// pourrait envoyer de faux messages aux clients.
 import { create } from "https://deno.land/x/djwt@v3.0.2/mod.ts"
 
 const FIREBASE_SERVICE_ACCOUNT = JSON.parse(Deno.env.get('FIREBASE_SERVICE_ACCOUNT')!)
@@ -66,8 +68,7 @@ async function getFcmAccessToken(): Promise<string> {
   return data.access_token
 }
 
-async function sendFcm(token: string, title: string, body: string, data: Record<string, string>) {
-  const accessToken = await getFcmAccessToken()
+async function sendFcm(accessToken: string, token: string, title: string, body: string, data: Record<string, string>) {
   return fetch(
     `https://fcm.googleapis.com/v1/projects/${FIREBASE_SERVICE_ACCOUNT.project_id}/messages:send`,
     {
@@ -79,13 +80,24 @@ async function sendFcm(token: string, title: string, body: string, data: Record<
 }
 
 // ── APNs direct (iOS) ────────────────────────────────────────
-let _apnsJwtCache: { jwt: string; issuedAt: number } | null = null
+// Apple garde un jeton valable 1 h et refuse (429 TooManyProviderTokenUpdates) qu'on en change
+// plus d'une fois toutes les 20 minutes. Chaque appel de cette fonction repart de zéro : le
+// jeton est donc gardé dans la table push_jeton_apns et réutilisé pendant 45 minutes.
+const DUREE_JETON_APNS_S = 45 * 60
+const restHeaders = {
+  apikey: SUPABASE_SERVICE_ROLE_KEY,
+  Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+  'Content-Type': 'application/json',
+}
 
 async function getApnsJwt(): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  // Un JWT APNs reste valable 1h — on le réutilise pour éviter de
-  // resigner à chaque envoi.
-  if (_apnsJwtCache && now - _apnsJwtCache.issuedAt < 1800) return _apnsJwtCache.jwt
+  const lu = await fetch(`${SUPABASE_URL}/rest/v1/push_jeton_apns?id=eq.1&select=jwt,emis_a`, { headers: restHeaders })
+    .then((r) => r.json()).catch(() => null)
+  const enregistre = Array.isArray(lu) ? lu[0] : null
+  if (enregistre && now - Math.floor(new Date(enregistre.emis_a).getTime() / 1000) < DUREE_JETON_APNS_S) {
+    return enregistre.jwt
+  }
 
   const key = await crypto.subtle.importKey(
     'pkcs8',
@@ -99,7 +111,11 @@ async function getApnsJwt(): Promise<string> {
     { iss: APNS_TEAM_ID, iat: now },
     key
   )
-  _apnsJwtCache = { jwt, issuedAt: now }
+  await fetch(`${SUPABASE_URL}/rest/v1/push_jeton_apns?on_conflict=id`, {
+    method: 'POST',
+    headers: { ...restHeaders, Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({ id: 1, jwt, emis_a: new Date(now * 1000).toISOString() }),
+  }).catch(() => null)
   return jwt
 }
 
@@ -119,8 +135,7 @@ async function postApns(host: string, token: string, jwt: string, title: string,
   })
 }
 
-async function sendApns(token: string, title: string, body: string, data: Record<string, string>) {
-  const jwt = await getApnsJwt()
+async function sendApns(jwt: string, token: string, title: string, body: string, data: Record<string, string>) {
   const res = await postApns(APNS_HOST_PROD, token, jwt, title, body, data)
   if (res.ok) return res
   const err = await res.clone().json().catch(() => null)
@@ -128,7 +143,28 @@ async function sendApns(token: string, title: string, body: string, data: Record
   return res
 }
 
+// Rôle du jeton, déjà vérifié par la passerelle (verify_jwt) : seul service_role est accepté.
+function roleDuJeton(req: Request): string | null {
+  try {
+    const jeton = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
+    const charge = JSON.parse(atob(jeton.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return charge.role ?? null
+  } catch {
+    return null
+  }
+}
+
+// Jeton refusé définitivement (appli désinstallée, jeton périmé) : on l'efface pour ne plus
+// le retenter à chaque notification.
+function jetonPerime(platform: string, status: number, texte: string): boolean {
+  if (platform === 'ios') return status === 410 || /Unregistered|BadDeviceToken|DeviceTokenNotForTopic/.test(texte)
+  return status === 404 || /UNREGISTERED|registration-token-not-registered/.test(texte)
+}
+
 Deno.serve(async (req) => {
+  if (roleDuJeton(req) !== 'service_role') {
+    return new Response(JSON.stringify({ error: 'Accès refusé' }), { status: 403 })
+  }
   try {
     const { user_ids, title, body, data } = await req.json()
     if (!Array.isArray(user_ids) || user_ids.length === 0) {
@@ -152,11 +188,17 @@ Deno.serve(async (req) => {
 
     const dataStr = data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) : {}
 
+    // Un seul jeton par plateforme pour tout l'envoi, obtenu AVANT les envois en parallèle.
+    const [jwtApns, jetonFcm] = await Promise.all([
+      rows.some((r) => r.platform === 'ios') ? getApnsJwt() : Promise.resolve(''),
+      rows.some((r) => r.platform !== 'ios') ? getFcmAccessToken() : Promise.resolve(''),
+    ])
+
     const results = await Promise.allSettled(
       rows.map((row) =>
         row.platform === 'ios'
-          ? sendApns(row.token, title, body, dataStr)
-          : sendFcm(row.token, title, body, dataStr)
+          ? sendApns(jwtApns, row.token, title, body, dataStr)
+          : sendFcm(jetonFcm, row.token, title, body, dataStr)
       )
     )
 
@@ -166,9 +208,19 @@ Deno.serve(async (req) => {
         if (r.status === 'rejected') return { platform: rows[i].platform, error: String(r.reason) }
         const res = r.value as Response
         if (res.ok) return { platform: rows[i].platform, ok: true }
-        return { platform: rows[i].platform, status: res.status, body: await res.text() }
+        const texte = await res.text()
+        const perime = jetonPerime(rows[i].platform, res.status, texte)
+        return { platform: rows[i].platform, status: res.status, body: texte, perime, token: rows[i].token }
       })
     )
+
+    const perimes = details.filter((d) => 'perime' in d && d.perime).map((d) => (d as { token: string }).token)
+    if (perimes.length > 0) {
+      const liste = perimes.map((t) => `"${t}"`).join(',')
+      await fetch(`${SUPABASE_URL}/rest/v1/push_tokens?token=in.(${liste})`, { method: 'DELETE', headers: restHeaders })
+        .catch(() => null)
+    }
+    for (const d of details) delete (d as { token?: string }).token
 
     return new Response(JSON.stringify({ sent, total: rows.length, details }), {
       status: 200,
