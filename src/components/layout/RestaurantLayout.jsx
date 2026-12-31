@@ -11,6 +11,7 @@ import { finDePause } from '@/services/restaurantService'
 import AlarmeNouvelleCommande from '@/components/restaurant/AlarmeNouvelleCommande'
 import PanneauPause from '@/components/restaurant/PanneauPause'
 import BandeauHorsLigne from '@/components/shared/BandeauHorsLigne'
+import BanniereNotifications from '@/components/shared/BanniereNotifications'
 import BandeauSuppressionProgrammee from '@/components/shared/BandeauSuppressionProgrammee'
 
 // Les écrans du service — onglets du bas sur téléphone, en tête partout ailleurs
@@ -169,6 +170,7 @@ export default function RestaurantLayout() {
             </div>
           </div>
         )}
+        <BanniereNotifications pour="restaurant" className="mx-4 mt-4 lg:mx-8" />
         <Outlet context={{ restaurant, pause, ouvrirPause: () => setPauseOuverte(true), reprendre: () => changerPause(null) }} />
       </main>
 

@@ -8,6 +8,7 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/supabase/client'
+import { rafraichirNotificationsWeb } from '@/utils/notificationsWeb'
 
 export function usePushNotifications() {
   const { user } = useAuth()
@@ -18,6 +19,13 @@ export function usePushNotifications() {
   // un cycle addListener/removeListener en boucle continue.
   const navigateRef = useRef(navigate)
   useEffect(() => { navigateRef.current = navigate }, [navigate])
+
+  // Site (Web Push) : si l'appareil a déjà autorisé les notifications, on garde son abonnement
+  // à jour. L'activation elle-même se fait par un bouton (BanniereNotifications).
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() || !user?.id) return
+    rafraichirNotificationsWeb(user.id).catch(() => {})
+  }, [user?.id])
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || !user?.id) return

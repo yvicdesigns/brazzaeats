@@ -13,6 +13,8 @@ export default defineConfig({
       // Fichiers à précacher lors du build
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Notifications sur le site (Web Push) : affichage et ouverture au toucher
+        importScripts: ['/push-sw.js'],
         // Stratégie réseau-puis-cache pour les appels API Supabase
         runtimeCaching: [
           {

@@ -13,6 +13,7 @@ import Modal from '@/components/ui/Modal'
 import LivreurMap from '@/components/shared/LivreurMap'
 import CuisineEnDirect from '@/components/client/CuisineEnDirect'
 import { distanceKm } from '@/utils/geo'
+import BanniereNotifications from '@/components/shared/BanniereNotifications'
 import { useSuiviZandoDelivery, statutSelonLivraison } from '@/hooks/useSuiviZandoDelivery'
 
 // Étapes ordonnées de la timeline (hors "annulée")
@@ -305,6 +306,7 @@ export default function Tracking() {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-8">
+      <BanniereNotifications pour="client" className="mx-4 mt-4" />
 
       {/* ── Carte (élément principal) ─────────────────────── */}
       {afficherCarte ? (

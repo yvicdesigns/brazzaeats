@@ -8,6 +8,7 @@
 // Tout autre appelant (clé publique, utilisateur connecté) est refusé : sinon n'importe qui
 // pourrait envoyer de faux messages aux clients.
 import { create } from "https://deno.land/x/djwt@v3.0.2/mod.ts"
+import webpush from "npm:web-push@3.6.7"
 
 const FIREBASE_SERVICE_ACCOUNT = JSON.parse(Deno.env.get('FIREBASE_SERVICE_ACCOUNT')!)
 const APNS_AUTH_KEY = Deno.env.get('APNS_AUTH_KEY')!
@@ -22,6 +23,12 @@ const APNS_BUNDLE_ID = 'com.zandofood.app'
 // "BadDeviceToken", plutôt que de figer une seule passerelle.
 const APNS_HOST_PROD = 'https://api.push.apple.com'
 const APNS_HOST_SANDBOX = 'https://api.sandbox.push.apple.com'
+
+// Web Push (site zandofood.com) : clés VAPID gardées dans les secrets du serveur.
+const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY')
+const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY')
+const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') ?? 'https://zandofood.com'
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -143,6 +150,22 @@ async function sendApns(jwt: string, token: string, title: string, body: string,
   return res
 }
 
+// ── Web Push (site) ─────────────────────────────────────────
+// Le jeton enregistré est l'abonnement du navigateur (JSON). On renvoie une Response pour être
+// traité comme les autres plateformes.
+async function sendWeb(token: string, title: string, body: string, data: Record<string, string>) {
+  try {
+    const r = await webpush.sendNotification(JSON.parse(token), JSON.stringify({ title, body, data }), {
+      TTL: 3600,
+      urgency: 'high',
+    })
+    return new Response(null, { status: r.statusCode >= 200 && r.statusCode < 300 ? 200 : r.statusCode })
+  } catch (e) {
+    const err = e as { statusCode?: number; body?: string; message?: string }
+    return new Response(err.body ?? err.message ?? 'erreur', { status: err.statusCode ?? 500 })
+  }
+}
+
 // Rôle du jeton, déjà vérifié par la passerelle (verify_jwt) : seul service_role est accepté.
 function roleDuJeton(req: Request): string | null {
   try {
@@ -157,6 +180,7 @@ function roleDuJeton(req: Request): string | null {
 // Jeton refusé définitivement (appli désinstallée, jeton périmé) : on l'efface pour ne plus
 // le retenter à chaque notification.
 function jetonPerime(platform: string, status: number, texte: string): boolean {
+  if (platform === 'web') return status === 404 || status === 410
   if (platform === 'ios') return status === 410 || /Unregistered|BadDeviceToken|DeviceTokenNotForTopic/.test(texte)
   return status === 404 || /UNREGISTERED|registration-token-not-registered/.test(texte)
 }
@@ -191,14 +215,16 @@ Deno.serve(async (req) => {
     // Un seul jeton par plateforme pour tout l'envoi, obtenu AVANT les envois en parallèle.
     const [jwtApns, jetonFcm] = await Promise.all([
       rows.some((r) => r.platform === 'ios') ? getApnsJwt() : Promise.resolve(''),
-      rows.some((r) => r.platform !== 'ios') ? getFcmAccessToken() : Promise.resolve(''),
+      rows.some((r) => r.platform === 'android') ? getFcmAccessToken() : Promise.resolve(''),
     ])
 
     const results = await Promise.allSettled(
       rows.map((row) =>
         row.platform === 'ios'
           ? sendApns(jwtApns, row.token, title, body, dataStr)
-          : sendFcm(jetonFcm, row.token, title, body, dataStr)
+          : row.platform === 'web'
+            ? sendWeb(row.token, title, body, dataStr)
+            : sendFcm(jetonFcm, row.token, title, body, dataStr)
       )
     )
 
