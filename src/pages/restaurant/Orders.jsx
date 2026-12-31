@@ -14,6 +14,7 @@ import { enfiler, estErreurReseau } from '@/utils/offlineQueue'
 import { tempsPreparationParDefaut } from '@/hooks/useRestaurantNotifications'
 import LienCarte from '@/components/shared/LienCarte'
 import ModalVenteComptoir from '@/components/restaurant/ModalVenteComptoir'
+import { AvecPreuve } from '@/hooks/usePreuvePaiement'
 
 // ── Étapes du service (onglets sur téléphone/tablette, colonnes sur ordinateur) ──
 const ETAPES = [
@@ -252,11 +253,13 @@ function ModalCommande({ commande, onClose, onStatusChange, livraisonExterne }) 
             </h3>
             {commande.mode_paiement === 'mobile_money' && (
               commande.preuve_paiement_url ? (
-                <a href={commande.preuve_paiement_url} target="_blank" rel="noreferrer" className="flex items-center gap-3">
-                  <img src={commande.preuve_paiement_url} alt="Preuve de paiement envoyée par le client"
+                <AvecPreuve url={commande.preuve_paiement_url}>{(lien) => (
+                <a href={lien} target="_blank" rel="noreferrer" className="flex items-center gap-3">
+                  <img src={lien} alt="Preuve de paiement envoyée par le client"
                        className="h-16 w-16 object-cover rounded-xl border border-gray-200" />
                   <span className="text-sm font-bold text-brand-500">Voir la preuve en grand</span>
                 </a>
+                )}</AvecPreuve>
               ) : (
                 <p className="text-sm font-bold text-amber-800 bg-amber-50 rounded-xl px-3 py-2">Aucune preuve de paiement envoyée</p>
               )

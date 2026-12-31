@@ -6,6 +6,7 @@ import { getHistoriqueRevenu, getAnalyticsData } from '@/services/menuService'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { STATUTS_COMMANDE } from '@/utils/constants'
 import { caCommande } from '@/utils/statsRestaurant'
+import { AvecPreuve } from '@/hooks/usePreuvePaiement'
 
 const PERIODES = [
   { id: 'today',   label: "Aujourd'hui" },
@@ -120,11 +121,13 @@ function LigneCommande({ commande }) {
             {commande.mode_paiement === 'cash' ? 'Payé en espèces' : `Payé par Mobile Money ${commande.operateur_paiement ?? ''}`}
           </p>
           {commande.mode_paiement === 'mobile_money' && commande.preuve_paiement_url && (
-            <a href={commande.preuve_paiement_url} target="_blank" rel="noreferrer" className="flex items-center gap-2.5">
-              <img src={commande.preuve_paiement_url} alt="Preuve de paiement envoyée par le client"
+            <AvecPreuve url={commande.preuve_paiement_url}>{(lien) => (
+            <a href={lien} target="_blank" rel="noreferrer" className="flex items-center gap-2.5">
+              <img src={lien} alt="Preuve de paiement envoyée par le client"
                    className="h-10 w-10 object-cover rounded-lg border border-gray-200" />
               <span className="text-[13px] font-bold text-brand-500">Voir la preuve de paiement</span>
             </a>
+            )}</AvecPreuve>
           )}
         </div>
       )}

@@ -72,62 +72,33 @@ export async function deletePromotion(id) {
  * @param {number} sousTotal — montant avant remise (FCFA)
  */
 export async function validatePromoCode(code, restaurantId, sousTotal) {
-  const codeNorm = code.trim().toUpperCase()
   try {
-    const today = new Date().toISOString().slice(0, 10)
+    // Vérification côté serveur : un seul code à la fois, rien n'est listé
+    const { data: promo, error } = await supabase.rpc('verifier_code_promo', {
+      p_code: code, p_restaurant_id: restaurantId,
+    })
+    if (error) throw error
+    if (!promo) return { promo: null, remise: 0, error: 'Code invalide ou expiré' }
 
-    // 1. Chercher dans les promos restaurant
-    const { data: restoPromo } = await supabase
-      .from('promotions')
-      .select('*')
-      .eq('code', codeNorm)
-      .eq('restaurant_id', restaurantId)
-      .eq('actif', true)
-      .lte('date_debut', today)
-      .gte('date_fin',   today)
-      .maybeSingle()
-
-    if (restoPromo) {
-      if (restoPromo.usage_limit !== null && restoPromo.usage_limit !== undefined) {
-        if ((restoPromo.nb_utilisations ?? 0) >= restoPromo.usage_limit) {
-          return { promo: null, remise: 0, error: "Ce code a atteint sa limite d'utilisation" }
-        }
-      }
-      const remise = restoPromo.type === 'pourcentage'
-        ? Math.round(sousTotal * restoPromo.valeur / 100)
-        : Math.min(restoPromo.valeur, sousTotal)
-      return { promo: { ...restoPromo, _source: 'restaurant' }, remise, error: null }
+    if (promo.source === 'restaurant') {
+      if (promo.epuise) return { promo: null, remise: 0, error: "Ce code a atteint sa limite d'utilisation" }
+      const remise = promo.type === 'pourcentage'
+        ? Math.round(sousTotal * promo.valeur / 100)
+        : Math.min(promo.valeur, sousTotal)
+      return { promo: { ...promo, _source: 'restaurant' }, remise, error: null }
     }
 
-    // 2. Chercher dans les codes plateforme (admin)
-    const { data: platPromo, error: platError } = await supabase
-      .from('promo_codes')
-      .select('*')
-      .eq('code', codeNorm)
-      .eq('actif', true)
-      .maybeSingle()
-
-    if (platError) throw platError
-
-    if (!platPromo) return { promo: null, remise: 0, error: 'Code invalide ou expiré' }
-
-    if (platPromo.date_expiration && new Date(platPromo.date_expiration) < new Date()) {
-      return { promo: null, remise: 0, error: 'Code expiré' }
+    if (promo.expire) return { promo: null, remise: 0, error: 'Code expiré' }
+    if (promo.epuise) return { promo: null, remise: 0, error: "Ce code a atteint sa limite d'utilisation" }
+    if (promo.min_commande > 0 && sousTotal < promo.min_commande) {
+      return { promo: null, remise: 0, error: `Commande minimum : ${promo.min_commande} FCFA` }
     }
-    if (platPromo.max_utilisations !== null && platPromo.utilisations >= platPromo.max_utilisations) {
-      return { promo: null, remise: 0, error: "Ce code a atteint sa limite d'utilisation" }
-    }
-    if (platPromo.min_commande > 0 && sousTotal < platPromo.min_commande) {
-      return { promo: null, remise: 0, error: `Commande minimum : ${platPromo.min_commande} FCFA` }
-    }
-
-    const remise = platPromo.type === 'pourcentage'
-      ? Math.round(sousTotal * platPromo.valeur / 100)
-      : platPromo.type === 'livraison_gratuite'
+    const remise = promo.type === 'pourcentage'
+      ? Math.round(sousTotal * promo.valeur / 100)
+      : promo.type === 'livraison_gratuite'
         ? 0  // géré côté checkout sur fraisLivraison
-        : Math.min(platPromo.valeur, sousTotal)
-
-    return { promo: { ...platPromo, _source: 'platform' }, remise, error: null }
+        : Math.min(promo.valeur, sousTotal)
+    return { promo: { ...promo, _source: 'platform' }, remise, error: null }
   } catch (err) {
     return { promo: null, remise: 0, error: err.message }
   }
@@ -149,12 +120,9 @@ export async function incrementPlatformPromoUsage(code) {
  * @param {string} promoId
  * @param {number} nbActuel — valeur actuelle de nb_utilisations
  */
-export async function incrementPromoUsage(promoId, nbActuel) {
+export async function incrementPromoUsage(promoId) {
   try {
-    const { error } = await supabase
-      .from('promotions')
-      .update({ nb_utilisations: (nbActuel ?? 0) + 1 })
-      .eq('id', promoId)
+    const { error } = await supabase.rpc('utiliser_promotion_restaurant', { p_id: promoId })
     if (error) throw error
     return { error: null }
   } catch (err) {

@@ -72,19 +72,8 @@ const useAuthStore = create((set, get) => ({
       return phoneToFakeEmail(s)
     }
 
-    // Username → chercher le téléphone dans profiles (insensible à la casse)
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('telephone')
-      .ilike('username', s)
-      .maybeSingle()
-
-    if (error) console.error('[Auth] Erreur lookup username :', error.message)
-    if (data?.telephone) return phoneToFakeEmail(data.telephone)
-
-    console.warn('[Auth] Username introuvable :', s)
-    // Dernier recours : retourner tel quel
-    return s
+    // Username : résolu côté serveur (voir login), le numéro n'est jamais renvoyé
+    return null
   },
 
   // ── Chargement du profil depuis la table profiles ───────
@@ -133,11 +122,25 @@ const useAuthStore = create((set, get) => ({
     set(dejaUnProfil ? { profileError: true } : { profile: null, role: null, profileError: true })
   },
 
+  // ── Connexion par username : la fonction serveur vérifie et renvoie la session
+  _loginUsername: async (username, password) => {
+    const { data, error } = await supabase.functions.invoke('connexion-username', { body: { username, password } })
+    if (error || !data?.access_token) {
+      const err = new Error('Invalid login credentials')
+      set({ error: err.message })
+      return { data: null, error: err }
+    }
+    const res = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token })
+    if (res.error) { set({ error: res.error.message }); return { data: null, error: res.error } }
+    return { data: res.data, error: null }
+  },
+
   // ── Connexion : email, téléphone ou username ────────────
   login: async (identifier, password) => {
     set({ error: null })
     try {
       const email = await get()._resolveIdentifier(identifier)
+      if (!email) return await get()._loginUsername(identifier.trim(), password)
       console.log('[Auth] Tentative connexion avec email résolu :', email)
       let { data, error } = await supabase.auth.signInWithPassword({ email, password })
       // Comptes créés avant la normalisation avec « 06… » sans +242 : leur

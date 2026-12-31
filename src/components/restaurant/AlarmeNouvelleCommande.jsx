@@ -9,6 +9,7 @@ import { Loader2, Bell, Minus, Plus, X } from 'lucide-react'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { tempsPreparationParDefaut } from '@/hooks/useRestaurantNotifications'
 import ChoixMotifRefus from '@/components/restaurant/ChoixMotifRefus'
+import { AvecPreuve } from '@/hooks/usePreuvePaiement'
 
 const PAS_MINUTES = 5
 
@@ -68,10 +69,12 @@ export default function AlarmeNouvelleCommande({ commande, restantes, onAccepter
           </div>
           {mobileMoney && (
             commande.preuve_paiement_url ? (
-              <a href={commande.preuve_paiement_url} target="_blank" rel="noreferrer"
+              <AvecPreuve url={commande.preuve_paiement_url}>{(lien) => (
+              <a href={lien} target="_blank" rel="noreferrer"
                  className="flex justify-between items-center h-11 px-3 rounded-xl bg-amber-50 text-amber-900 text-sm font-bold">
                 Mobile Money · preuve reçue <span className="font-extrabold">Vérifier</span>
               </a>
+              )}</AvecPreuve>
             ) : (
               <p className="h-11 px-3 rounded-xl bg-amber-50 text-amber-900 text-sm font-bold flex items-center">
                 Mobile Money · aucune preuve envoyée
