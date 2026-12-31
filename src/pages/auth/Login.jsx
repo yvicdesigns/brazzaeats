@@ -109,10 +109,16 @@ export default function Login() {
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel-national"
-                    maxLength={9}
                     placeholder="06 123 4567"
                     value={telephoneLocal}
-                    onChange={e => setTelephoneLocal(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                    onChange={e => {
+                      // Accepte aussi un numéro collé ou rempli automatiquement avec l'indicatif
+                      // (« +242 06… », « 00242 06… ») : on ne garde que les 9 chiffres locaux.
+                      let chiffres = e.target.value.replace(/\D/g, '')
+                      if (chiffres.startsWith('00242')) chiffres = chiffres.slice(5)
+                      else if (chiffres.length > 9 && chiffres.startsWith('242')) chiffres = chiffres.slice(3)
+                      setTelephoneLocal(chiffres.slice(0, 9))
+                    }}
                     className="flex-1 px-3 py-3 text-sm focus:outline-none bg-white min-w-0"
                   />
                 </div>

@@ -20,7 +20,7 @@ function json(body, status = 200) {
 // (« 06 123 45 67 », « 061234567 », « +242 06… »). Fait ici, côté serveur, pour que la connexion
 // marche même si le compte est créé depuis une ancienne version de l'app. null = numéro invalide.
 function normaliserTelephone(telephone) {
-  const chiffres = String(telephone ?? '').replace(/[^0-9]/g, '')
+  const chiffres = String(telephone ?? '').replace(/[^0-9]/g, '').replace(/^00(?=242)/, '')
   if (chiffres.length === 9) return `+242${chiffres}`
   if (chiffres.length === 12 && chiffres.startsWith('242')) return `+${chiffres}`
   return null
