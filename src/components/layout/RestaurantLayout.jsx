@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import AssistantZando from '@/components/shared/AssistantZando'
 import { Home, Calculator, ClipboardList, UtensilsCrossed, LineChart, Menu as IconeMenu, Tag, Star, Users, Settings, Package, LogOut, X } from 'lucide-react'
 import { useMyRestaurant } from '@/hooks/useMyRestaurant'
 import { useRestaurantPendingCount } from '@/hooks/useRestaurantPendingCount'
@@ -173,6 +174,10 @@ export default function RestaurantLayout() {
         <BanniereNotifications pour="restaurant" className="mx-4 mt-4 lg:mx-8" />
         <Outlet context={{ restaurant, pause, ouvrirPause: () => setPauseOuverte(true), reprendre: () => changerPause(null) }} />
       </main>
+
+      {!location.pathname.startsWith('/restaurant/caisse') && (
+        <AssistantZando role="restaurant" bottom="calc(5rem + env(safe-area-inset-bottom))" />
+      )}
 
       {pauseOuverte && <PanneauPause onValider={changerPause} onFermer={() => setPauseOuverte(false)} />}
 

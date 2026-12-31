@@ -1,6 +1,6 @@
 // Routeur principal React Router v6 — toutes les routes + PrivateRoute par rôle
 
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Loader2, ShieldAlert, WifiOff } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import Navbar           from '@/components/layout/Navbar'
@@ -9,6 +9,7 @@ import Sidebar          from '@/components/layout/Sidebar'
 import RestaurantLayout from '@/components/layout/RestaurantLayout'
 import LivreurLayout    from '@/components/layout/LivreurLayout'
 import InstallBanner    from '@/components/ui/InstallBanner'
+import AssistantZando   from '@/components/shared/AssistantZando'
 import FirstLaunchIntro from '@/components/shared/FirstLaunchIntro'
 import { useClientOrderNotifications } from '@/hooks/useClientOrderNotifications'
 import { usePushNotifications } from '@/hooks/usePushNotifications'
@@ -159,8 +160,12 @@ function PrivateRoute({ role: roleRequis }) {
 // Un compte livreur/restaurant/admin qui rouvre l'app (session persistée,
 // lancement direct sur "/") ne doit jamais se retrouver dans l'espace
 // client — on le renvoie vers son propre tableau de bord.
+// Pages client où le bouton « Aide » ne gêne pas (pas de barre panier en bas)
+const AVEC_ASSISTANT = /^\/($|mes-commandes|profil|suivi\/)/
+
 function ClientLayout() {
   const { role, loading } = useAuth()
+  const { pathname } = useLocation()
   useClientOrderNotifications()
 
   if (!loading && role && role !== 'client' && REDIRECT_PAR_ROLE[role]) {
@@ -181,6 +186,7 @@ function ClientLayout() {
         <BottomNav />
       </div>
       <InstallBanner />
+      {AVEC_ASSISTANT.test(pathname) && <AssistantZando role="client" />}
     </div>
   )
 }

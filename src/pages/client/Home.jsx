@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import {
-  Search, WifiOff, MessageCircle,
+  Search, WifiOff,
   UtensilsCrossed, Drumstick, Sandwich, Flame, Salad, MapPin, CookingPot,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -376,17 +376,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* ── Bouton WhatsApp flottant ────────────────────── */}
-      <button
-        onClick={() => contacterSupport()}
-        className="fixed right-4 w-14 h-14 bg-green-500 text-white rounded-full
-                   flex items-center justify-center shadow-lg hover:bg-green-600
-                   active:scale-95 transition-all z-30"
-        style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
-        aria-label="Contacter le support Zandofood via WhatsApp"
-      >
-        <MessageCircle className="w-6 h-6" />
-      </button>
 
     </div>
   )
