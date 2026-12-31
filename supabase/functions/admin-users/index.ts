@@ -16,10 +16,22 @@ function json(body, status = 200) {
   })
 }
 
+// Numéro congolais toujours au format +242 suivi de 9 chiffres, quel que soit ce qui a été tapé
+// (« 06 123 45 67 », « 061234567 », « +242 06… »). Fait ici, côté serveur, pour que la connexion
+// marche même si le compte est créé depuis une ancienne version de l'app. null = numéro invalide.
+function normaliserTelephone(telephone) {
+  const chiffres = String(telephone ?? '').replace(/[^0-9]/g, '')
+  if (chiffres.length === 9) return `+242${chiffres}`
+  if (chiffres.length === 12 && chiffres.startsWith('242')) return `+${chiffres}`
+  return null
+}
+
 function phoneToFakeEmail(telephone) {
   const digits = telephone.replace(/[^0-9]/g, '')
   return `p${digits}@brazzaeats.local`
 }
+
+const NUMERO_INVALIDE = 'Numéro de téléphone invalide : il faut 9 chiffres, par exemple 06 123 45 67.'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -65,7 +77,9 @@ Deno.serve(async (req) => {
       // téléphone (email synthétique déjà pris), sans qu'aucun restaurant
       // ne soit visible dans la liste pour comprendre pourquoi.
       case 'createRestaurant': {
-        const { nom, adresse, telephone, motDePasse, commissionRate = 0 } = payload
+        const { nom, adresse, motDePasse, commissionRate = 0 } = payload
+        const telephone = normaliserTelephone(payload.telephone)
+        if (!telephone) return json({ error: NUMERO_INVALIDE }, 400)
         const email = phoneToFakeEmail(telephone)
 
         const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -122,7 +136,9 @@ Deno.serve(async (req) => {
       // ── Créer un compte livreur ──────────────────────────────
       // Même précaution de rollback que createRestaurant ci-dessus.
       case 'createLivreur': {
-        const { nom, telephone, motDePasse, vehicule = 'moto', zone = null } = payload
+        const { nom, motDePasse, vehicule = 'moto', zone = null } = payload
+        const telephone = normaliserTelephone(payload.telephone)
+        if (!telephone) return json({ error: NUMERO_INVALIDE }, 400)
         const email = phoneToFakeEmail(telephone)
 
         const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -179,7 +195,9 @@ Deno.serve(async (req) => {
 
       // ── Mettre à jour l'email auth d'un propriétaire ────────
       case 'updateOwnerEmail': {
-        const { ownerId, telephone } = payload
+        const { ownerId } = payload
+        const telephone = normaliserTelephone(payload.telephone)
+        if (!telephone) return json({ error: NUMERO_INVALIDE }, 400)
         const fakeEmail = phoneToFakeEmail(telephone)
         const { error } = await supabaseAdmin.auth.admin.updateUserById(ownerId, {
           email: fakeEmail,
