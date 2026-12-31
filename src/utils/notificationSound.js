@@ -100,8 +100,98 @@ function getAudioContext() {
  */
 export async function resumeAudio() {
   const ctx = getAudioContext()
-  if (ctx && ctx.state === 'suspended') {
-    await ctx.resume()
+  // iOS met aussi le contexte en « interrupted » (appel, app en arrière-plan) : on le relance
+  // dans tous les cas où il ne joue pas.
+  if (ctx && ctx.state !== 'running') {
+    await ctx.resume().catch(() => {})
+  }
+  deverrouillerLecteurIos()
+}
+
+// ------------------------------------------------------------
+// iPhone / iPad : le son généré en direct (Web Audio) y est souvent muet, alors que la voix
+// (synthèse vocale) passe. On y joue donc l'alarme comme un vrai fichier son, par le lecteur
+// multimédia : l'extrait est fabriqué une fois en WAV (OfflineAudioContext) puis lu par <audio>.
+// ------------------------------------------------------------
+export function estAppareilIos() {
+  return typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+}
+
+let _lecteurIos = null
+function lecteurIos() {
+  if (!_lecteurIos) {
+    _lecteurIos = new Audio()
+    _lecteurIos.preload = 'auto'
+    _lecteurIos.setAttribute('playsinline', '')
+  }
+  return _lecteurIos
+}
+
+// Un premier play() pendant un geste de l'utilisateur autorise les lectures suivantes (iOS).
+let _lecteurDeverrouille = false
+function deverrouillerLecteurIos() {
+  if (!estAppareilIos() || _lecteurDeverrouille) return
+  const a = lecteurIos()
+  a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
+  a.play().then(() => { a.pause(); _lecteurDeverrouille = true }).catch(() => {})
+}
+
+function enWav(buffer) {
+  const donnees = buffer.getChannelData(0)
+  const taux = buffer.sampleRate
+  const vue = new DataView(new ArrayBuffer(44 + donnees.length * 2))
+  const ecrire = (o, t) => { for (let i = 0; i < t.length; i++) vue.setUint8(o + i, t.charCodeAt(i)) }
+  ecrire(0, 'RIFF'); vue.setUint32(4, 36 + donnees.length * 2, true); ecrire(8, 'WAVE')
+  ecrire(12, 'fmt '); vue.setUint32(16, 16, true); vue.setUint16(20, 1, true); vue.setUint16(22, 1, true)
+  vue.setUint32(24, taux, true); vue.setUint32(28, taux * 2, true); vue.setUint16(32, 2, true); vue.setUint16(34, 16, true)
+  ecrire(36, 'data'); vue.setUint32(40, donnees.length * 2, true)
+  for (let i = 0; i < donnees.length; i++) {
+    const v = Math.max(-1, Math.min(1, donnees[i]))
+    vue.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+  }
+  return new Blob([vue], { type: 'audio/wav' })
+}
+
+const _cacheWav = new Map()
+async function extraitWav(preset, dureeNote, nbCycles) {
+  const cle = `${preset.forme}|${preset.notes.join(',')}|${dureeNote}|${nbCycles}`
+  if (_cacheWav.has(cle)) return _cacheWav.get(cle)
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext
+  if (!Offline) return null
+  const taux = 22050
+  const duree = nbCycles * preset.notes.length * dureeNote + 0.1
+  const ctx = new Offline(1, Math.ceil(duree * taux), taux)
+  let t = 0
+  for (let i = 0; i < nbCycles; i++) {
+    for (const freq of preset.notes) {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain()
+      osc.connect(gain); gain.connect(ctx.destination)
+      osc.type = preset.forme; osc.frequency.setValueAtTime(freq, t)
+      gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(0.9, t + 0.015)
+      gain.gain.setValueAtTime(0.9, t + dureeNote - 0.03); gain.gain.linearRampToValueAtTime(0, t + dureeNote)
+      osc.start(t); osc.stop(t + dureeNote + 0.02)
+      t += dureeNote
+    }
+  }
+  const rendu = await ctx.startRendering()
+  const url = URL.createObjectURL(enWav(rendu))
+  _cacheWav.set(cle, url)
+  return url
+}
+
+async function jouerExtraitIos(preset, dureeNote, nbCycles, volume) {
+  try {
+    const url = await extraitWav(preset, dureeNote, nbCycles)
+    if (!url) return false
+    const a = lecteurIos()
+    a.src = url
+    a.volume = Math.max(0, Math.min(1, volume))
+    a.currentTime = 0
+    await a.play()
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -291,7 +381,10 @@ function _demarrer(annonce, rappel) {
     enLecture = true
     const dureeCycleMs = (ctx && preset) ? preset.notes.length * dureeNote * 1000 : DUREE_CYCLE_SANS_SON_MS
     const nbCycles = Math.max(1, Math.round(DUREE_EXTRAIT_MS / dureeCycleMs))
-    if (ctx && preset) {
+    if (ctx && preset && estAppareilIos()) {
+      // iPhone / iPad : lecture par le lecteur multimédia (voir jouerExtraitIos)
+      jouerExtraitIos(preset, dureeNote, nbCycles, prefs.volume)
+    } else if (ctx && preset) {
       let t = ctx.currentTime
       for (let i = 0; i < nbCycles; i++) {
         preset.notes.forEach(freq => {
@@ -323,6 +416,7 @@ function _demarrer(annonce, rappel) {
  * passent toutes par ce gain commun, donc le couper les rend inaudibles.
  */
 export function arreterAlarme() {
+  if (_lecteurIos) { try { _lecteurIos.pause() } catch { /* rien */ } }
   _alarmeActive = false
   _rappel = false
   _relancer = null
