@@ -5,6 +5,11 @@ const config: CapacitorConfig = {
   appName: 'Zandofood',
   webDir: 'dist',
   plugins: {
+    PushNotifications: {
+      // Affiche aussi la notification quand l'app est ouverte au premier plan (sinon iOS la
+      // garde silencieuse et l'utilisateur croit ne rien avoir reçu).
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     SplashScreen: {
       // Masqué manuellement depuis FirstLaunchIntro.jsx, exactement au moment
       // où l'animation Lottie est prête à jouer sa toute première frame — pas
